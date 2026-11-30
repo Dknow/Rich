@@ -305,9 +305,128 @@ window.RICH_DATA = (function () {
     { title: '扶贫计划', text: '资产最少的玩家获得 ¥1800 补贴。', effect: { poorest: 1800 }, tone: 'neutral' }
   ];
 
-  return {
-    CONFIG, SLOGAN, DISTRICTS, CHARACTERS, CHARACTER_ORDER,
-    BOARD, JAIL_INDEX, GOTOJAIL_INDEX,
-    CHANCE_CARDS, NEWS_CARDS
+  /* =========================================================
+     地图扩展：东京 · 失落三十年（1989 — 2026）
+     保持 28 格结构与色组划分不变，仅替换地名 / 色区 / 卡牌文案
+     ========================================================= */
+
+  const TOKYO_DISTRICTS = {
+    shitamachi: { name: '东部下町', color: '#2f9e74', deep: '#1a6249' },
+    nishi:       { name: '西部住宅', color: '#6b7fb3', deep: '#3e4f73' },
+    takyu:       { name: '高级住宅', color: '#c4893a', deep: '#8a5a1e' },
+    fukutoshin:  { name: '三大副都心', color: '#b8435c', deep: '#7d2a3c' },
+    tobu:        { name: '东部再开发', color: '#3f7fb3', deep: '#26577d' },
+    toshin:      { name: '都心金融', color: '#d9a441', deep: '#9c7430' }
   };
+
+  const TOKYO_BOARD = [
+    { id: 0,  type: 'start',    name: '起点',       corner: true, edge: 'corner', desc: '1989 年末日经站上 38915 点，泡沫顶点。经过或停留可领取薪水。' },
+    { id: 1,  type: 'property', name: '足立区',     edge: 'bottom', district: 'shitamachi',  price: 600,  seal: '足' },
+    { id: 2,  type: 'property', name: '葛饰区',     edge: 'bottom', district: 'shitamachi',  price: 700,  seal: '葛' },
+    { id: 3,  type: 'chance',   name: '命运',       edge: 'bottom', desc: '抽一张命运卡，听天由命' },
+    { id: 4,  type: 'property', name: '江户川区',   edge: 'bottom', district: 'shitamachi',  price: 800,  seal: '江' },
+    { id: 5,  type: 'tax',      name: '固定资产税', edge: 'bottom', amount: 800, desc: '缴纳 ¥800，款项汇入免费停车奖池' },
+    { id: 6,  type: 'property', name: '中野',       edge: 'bottom', district: 'nishi',       price: 1000, seal: '中' },
+    { id: 7,  type: 'jail',     name: '探监处',     corner: true, edge: 'corner', desc: '90 年代不良债清理的缩影，路过看看' },
+    { id: 8,  type: 'property', name: '板桥',       edge: 'left',   district: 'nishi',       price: 1100, seal: '板' },
+    { id: 9,  type: 'property', name: '练马',       edge: 'left',   district: 'nishi',       price: 1200, seal: '練' },
+    { id: 10, type: 'news',     name: '新闻',       edge: 'left',   desc: '一条全城新闻，影响所有玩家' },
+    { id: 11, type: 'property', name: '世田谷',     edge: 'left',   district: 'takyu',       price: 1400, seal: '世' },
+    { id: 12, type: 'property', name: '目黑',       edge: 'left',   district: 'takyu',       price: 1500, seal: '目' },
+    { id: 13, type: 'property', name: '涩谷',       edge: 'left',   district: 'fukutoshin',  price: 1700, seal: '渋' },
+    { id: 14, type: 'free',     name: '免费停车',   corner: true, edge: 'corner', desc: '零利率年代的休眠存款，停在这里拿走奖池全部现金' },
+    { id: 15, type: 'property', name: '上野',       edge: 'top',    district: 'tobu',        price: 2000, seal: '上' },
+    { id: 16, type: 'property', name: '浅草',       edge: 'top',    district: 'tobu',        price: 2100, seal: '浅' },
+    { id: 17, type: 'chance',   name: '命运',       edge: 'top',    desc: '抽一张命运卡，听天由命' },
+    { id: 18, type: 'property', name: '秋叶原',     edge: 'top',    district: 'tobu',        price: 2200, seal: '秋' },
+    { id: 19, type: 'tax',      name: '都市计划税', edge: 'top',    amount: 1000, desc: '缴纳 ¥1000，款项汇入免费停车奖池' },
+    { id: 20, type: 'news',     name: '新闻',       edge: 'top',    desc: '一条全城新闻，影响所有玩家' },
+    { id: 21, type: 'gotojail', name: '入狱',       corner: true, edge: 'corner', desc: '企业破产整顿，立刻移入监狱，不发薪水' },
+    { id: 22, type: 'property', name: '新宿',       edge: 'right',  district: 'fukutoshin',  price: 1800, seal: '新' },
+    { id: 23, type: 'property', name: '池袋',       edge: 'right',  district: 'fukutoshin',  price: 1900, seal: '池' },
+    { id: 24, type: 'chance',   name: '命运',       edge: 'right',  desc: '抽一张命运卡，听天由命' },
+    { id: 25, type: 'property', name: '银座',       edge: 'right',  district: 'toshin',      price: 2600, seal: '銀' },
+    { id: 26, type: 'property', name: '丸之内',     edge: 'right',  district: 'toshin',      price: 2800, seal: '丸' },
+    { id: 27, type: 'property', name: '日本桥',     edge: 'right',  district: 'toshin',      price: 3200, seal: '橋' }
+  ];
+
+  const TOKYO_CHANCE_CARDS = [
+    { title: '总量规制', text: '1990 年大藏省限制房地产贷款，地价应声下跌，损失 ¥1000。', effect: { money: -1000 }, tone: 'bad' },
+    { title: '日银加息', text: '央行连续加息，你的融资成本上升，缴纳 ¥600。', effect: { money: -600 }, tone: 'bad' },
+    { title: '不良债权', text: '银行催讨不良债权，补缴 ¥1200。', effect: { money: -1200 }, tone: 'bad' },
+    { title: '雷曼冲击', text: '2008 年金融危机引爆，资产减值 ¥1500。', effect: { money: -1500 }, tone: 'bad' },
+    { title: '东日本大震灾', text: '2011 年 3·11 大地震冲击经济，灾后支出 ¥1000。', effect: { money: -1000 }, tone: 'bad' },
+    { title: '企业破产', text: '资金链断裂，你被请去配合调查，去监狱冷静一下。', effect: { jail: true }, tone: 'bad' },
+    { title: '安倍经济学', text: '三支箭落地，股市与地价回升，进账 ¥1500。', effect: { money: 1500 }, tone: 'good' },
+    { title: '黑田火箭炮', text: '央行空前宽松，资产价格水涨船高，到手 ¥2000。', effect: { money: 2000 }, tone: 'good' },
+    { title: '东京奥运', text: '2021 奥运带动再开发与旅游，进账 ¥1800。', effect: { money: 1800 }, tone: 'good' },
+    { title: '入境游热潮', text: '访日游客激增，你抛出早年囤积的资产，每位对手献上 ¥500 敬意。', effect: { collectEach: 500 }, tone: 'good' },
+    { title: '日经新高', text: '指数刷新历史高位，市场情绪高涨，向前疾驰三格。', effect: { move: 3 }, tone: 'good' },
+    { title: '政策逆转', text: '2024 年央行终结负利率，市场剧烈震荡，后退两格。', effect: { move: -2 }, tone: 'bad' },
+    { title: '央行援手', text: '央行向你伸出援手，送来一张免罪符，留着关键时刻用。', effect: { jailCard: true }, tone: 'good' }
+  ];
+
+  const TOKYO_NEWS_CARDS = [
+    { title: '泡沫破裂', text: '1991 年地价泡沫破裂，每位玩家资产减值 ¥500。', effect: { allMoney: -500 }, tone: 'bad' },
+    { title: '量化宽松', text: '央行启动量化宽松，市场流动性注入，每位玩家收入 ¥800。', effect: { allMoney: 800 }, tone: 'good' },
+    { title: '固定资产税改革', text: '有房一族按每处地产缴纳 ¥120 税费。', effect: { perProperty: -120 }, tone: 'bad' },
+    { title: '申奥成功', text: '2013 年东京申奥成功，政府向免费停车奖池注入 ¥1500。', effect: { pool: 1500 }, tone: 'neutral' },
+    { title: '神秘买家', text: '一位匿名海外买家随机收购了一处资产，随机玩家获得 ¥3000。', effect: { random: 3000 }, tone: 'good' },
+    { title: '地方创生', text: '地方创生补贴，资产最少的玩家获得 ¥1800。', effect: { poorest: 1800 }, tone: 'neutral' }
+  ];
+
+  const MAPS = {
+    rich: {
+      id: 'rich',
+      name: '鎏金之城',
+      subtitle: '经典地产复刻',
+      slogan: SLOGAN,
+      themeColor: '#d6ae63',
+      districts: DISTRICTS,
+      board: BOARD,
+      chanceCards: CHANCE_CARDS,
+      newsCards: NEWS_CARDS
+    },
+    tokyo: {
+      id: 'tokyo',
+      name: '东京 · 失落三十年',
+      subtitle: '1989 — 2026',
+      slogan: '泡沫破了又圆，地价沉了又浮',
+      themeColor: '#c4893a',
+      districts: TOKYO_DISTRICTS,
+      board: TOKYO_BOARD,
+      chanceCards: TOKYO_CHANCE_CARDS,
+      newsCards: TOKYO_NEWS_CARDS
+    }
+  };
+
+  let activeMapId = 'rich';
+  const activeMap = () => MAPS[activeMapId] || MAPS.rich;
+
+  const api = {
+    CONFIG,
+    CHARACTERS,
+    CHARACTER_ORDER,
+    MAPS,
+    JAIL_INDEX,
+    GOTOJAIL_INDEX,
+    getMap: (id) => MAPS[id] || null,
+    getActiveMapId: () => activeMapId,
+    getActiveMap: () => activeMap(),
+    setActiveMap: (id) => { if (MAPS[id]) activeMapId = id; }
+  };
+
+  const getterFields = {
+    BOARD: 'board',
+    DISTRICTS: 'districts',
+    CHANCE_CARDS: 'chanceCards',
+    NEWS_CARDS: 'newsCards',
+    SLOGAN: 'slogan'
+  };
+  Object.keys(getterFields).forEach((key) => {
+    const field = getterFields[key];
+    Object.defineProperty(api, key, { get: () => activeMap()[field], configurable: true });
+  });
+
+  return api;
 })();

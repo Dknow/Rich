@@ -6,7 +6,6 @@ window.RICH_UI = (function () {
   'use strict';
 
   const D = window.RICH_DATA;
-  const BOARD = D.BOARD;
 
   const $ = (sel) => document.querySelector(sel);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -189,7 +188,7 @@ window.RICH_UI = (function () {
   function renderBoard(game) {
     currentGame = game;
     const grid = $('#boardGrid');
-    grid.innerHTML = BOARD.map(tileHTML).join('') + centerHTML();
+    grid.innerHTML = D.BOARD.map(tileHTML).join('') + centerHTML();
 
     $('#tokens').innerHTML = game.players.map((p) => `
       <div class="token" data-pid="${p.id}" style="--pc:${p.color};--dx:0px;--dy:0px" title="${esc(p.name)}">
@@ -326,7 +325,7 @@ window.RICH_UI = (function () {
   }
 
   function updateTiles(game) {
-    BOARD.forEach((tile) => {
+    D.BOARD.forEach((tile) => {
       const el = document.querySelector(`.tile[data-id="${tile.id}"]`);
       if (!el) return;
       const ownerId = game.owners[tile.id];
@@ -367,7 +366,7 @@ window.RICH_UI = (function () {
     if (!box) return;
     box.innerHTML = game.players.map((p) => {
       const props = game.owners;
-      const count = BOARD.filter((t) => t.type === 'property' && props[t.id] === p.id).length;
+      const count = D.BOARD.filter((t) => t.type === 'property' && props[t.id] === p.id).length;
       const active = game.current === p.id && !game.over;
       return `<div class="player${active ? ' active' : ''}${p.bankrupt ? ' bankrupt' : ''}" data-pid="${p.id}" style="--pc:${p.color}">
         <div class="player__avatar">${D.CHARACTERS[p.charId].svg}</div>

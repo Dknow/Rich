@@ -6,7 +6,6 @@ window.RICH_ENGINE = (function () {
 
   const D = window.RICH_DATA;
   const CFG = D.CONFIG;
-  const BOARD = D.BOARD;
   const JAIL_INDEX = D.JAIL_INDEX;
 
   /* ---------------- 基础工具 ---------------- */
@@ -26,7 +25,7 @@ window.RICH_ENGINE = (function () {
     if (game.log.length > 120) game.log.splice(0, game.log.length - 120);
   }
 
-  function createGame(setup) {
+  function createGame(setup, mapId) {
     const players = setup.players.map((cfg, i) => ({
       id: i,
       name: cfg.name,
@@ -45,6 +44,7 @@ window.RICH_ENGINE = (function () {
 
     return {
       version: 1,
+      mapId: mapId || 'rich',
       createdAt: Date.now(),
       players,
       owners: {},
@@ -69,14 +69,14 @@ window.RICH_ENGINE = (function () {
 
   function playerById(game, id) { return game.players.find(p => p.id === id) || null; }
 
-  function tileById(id) { return BOARD.find(t => t.id === id) || null; }
+  function tileById(id) { return D.BOARD.find(t => t.id === id) || null; }
 
   function ownedProperties(game, pid) {
-    return BOARD.filter(t => t.type === 'property' && game.owners[t.id] === pid);
+    return D.BOARD.filter(t => t.type === 'property' && game.owners[t.id] === pid);
   }
 
   function districtTiles(district) {
-    return BOARD.filter(t => t.type === 'property' && t.district === district);
+    return D.BOARD.filter(t => t.type === 'property' && t.district === district);
   }
 
   function ownsFullSet(game, pid, district) {
@@ -144,7 +144,7 @@ window.RICH_ENGINE = (function () {
     let passedStart = false;
     if (steps > 0) {
       for (let i = 0; i < steps; i++) {
-        p.pos = (p.pos + 1) % BOARD.length;
+        p.pos = (p.pos + 1) % D.BOARD.length;
         path.push(p.pos);
         if (p.pos === 0) {
           passedStart = true;
@@ -153,7 +153,7 @@ window.RICH_ENGINE = (function () {
       }
     } else if (steps < 0) {
       for (let i = 0; i < -steps; i++) {
-        p.pos = (p.pos - 1 + BOARD.length) % BOARD.length;
+        p.pos = (p.pos - 1 + D.BOARD.length) % D.BOARD.length;
         path.push(p.pos);
       }
     }

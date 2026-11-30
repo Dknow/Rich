@@ -9,7 +9,6 @@
   const E = window.RICH_ENGINE;
   const UI = window.RICH_UI;
   const CFG = D.CONFIG;
-  const BOARD = D.BOARD;
 
   const AUTO_KEY = 'rich.autosave.v1';
   const SLOT_KEY = 'rich.slot.v1.';
@@ -23,6 +22,7 @@
   let session = 0;
 
   const setupState = {
+    mapId: 'rich',
     count: 4,
     rows: [
       { charId: 'jin', name: '金先生', isAI: false },
@@ -192,6 +192,7 @@
 
   function loadGame(g) {
     session += 1;
+    D.setActiveMap(g.mapId || 'rich');
     game = g;
     game.players.forEach((p) => {
       if (!D.CHARACTERS[p.charId]) p.charId = 'jin';
@@ -255,6 +256,17 @@
     Array.from(seg.children).forEach((btn) => {
       btn.classList.toggle('on', Number(btn.dataset.count) === setupState.count);
     });
+
+    const mapSeg = document.getElementById('mapSegmented');
+    if (mapSeg) {
+      Array.from(mapSeg.children).forEach((btn) => {
+        btn.classList.toggle('on', btn.dataset.map === setupState.mapId);
+      });
+    }
+
+    const m = D.getMap(setupState.mapId);
+    const startBtn = document.getElementById('btnStart');
+    if (m && startBtn) startBtn.textContent = `进入${m.name}`;
   }
 
   function bindSetup() {
@@ -302,6 +314,19 @@
       setupState.count = Number(btn.dataset.count);
       renderSetup();
     });
+
+    const mapSeg = document.getElementById('mapSegmented');
+    if (mapSeg) {
+      mapSeg.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-map]');
+        if (!btn) return;
+        const id = btn.dataset.map;
+        if (D.getMap(id)) {
+          setupState.mapId = id;
+          renderSetup();
+        }
+      });
+    }
   }
 
   function saveSetup() {
@@ -318,6 +343,7 @@
       if (saved && Array.isArray(saved.rows) && saved.rows.length === 4 &&
           saved.count >= 2 && saved.count <= 4) {
         setupState.count = saved.count;
+        if (saved.mapId && D.getMap(saved.mapId)) setupState.mapId = saved.mapId;
         setupState.rows = saved.rows.map((r, i) => ({
           charId: D.CHARACTERS[r.charId] ? r.charId : D.CHARACTER_ORDER[i],
           name: String(r.name || ''),
@@ -341,7 +367,8 @@
     session += 1;
     finishing = false;
     busy = false;
-    game = E.createGame({ players });
+    D.setActiveMap(setupState.mapId);
+    game = E.createGame({ players }, setupState.mapId);
     E.addLog(game, '对局开始。每人携带 ¥15,000 入场，愿你的骰子永远顺遂。', 'gold');
     saveSetup();
     showScreen('game');
@@ -501,7 +528,7 @@
   /* ---------------- 落地结算 ---------------- */
   async function resolveTile(p, depth, s) {
     if (s !== session || !game || game.over || p.bankrupt) return;
-    const tile = BOARD[p.pos];
+    const tile = D.BOARD[p.pos];
     if (!tile) return;
 
     if (tile.type === 'start') {
@@ -1164,7 +1191,7 @@
   /* ---------------- 地产详情 ---------------- */
   function openTileInfo(tileId) {
     if (!game || busy) return;
-    const tile = BOARD[tileId];
+    const tile = D.BOARD[tileId];
     if (!tile) return;
 
     if (tile.type === 'property') {
