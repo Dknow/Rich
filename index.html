@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#071d17" />
+<title>RICH · 鎏金大亨</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23071d17'/%3E%3Cpath d='M16 46V18h13c7 0 12 4 12 10 0 5-3 8-8 9l9 9h-8l-8-8h-3v8h-7zm7-14h6c3 0 5-1 5-4s-2-4-5-4h-6v8z' fill='%23d6ae63'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="css/main.css" />
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<div class="bg-rays" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand__mark">R</span>
+    <div class="brand__text"><b>RICH</b><i>鎏金大亨</i></div>
+  </div>
+  <div class="topbar__slogan">掷出野望 · 买下整座城</div>
+  <nav class="topbar__nav">
+    <span class="round-chip" id="roundChip">第 1 回合</span>
+    <button class="ghost-btn" id="btnRules" type="button">玩法</button>
+    <button class="ghost-btn" id="btnSaves" type="button">存档</button>
+    <button class="ghost-btn" id="btnSound" type="button">音效 开</button>
+    <button class="ghost-btn" id="btnHome" type="button">封面</button>
+  </nav>
+</header>
+
+<main class="layout" id="layout">
+  <section class="board-shell">
+    <div class="board" id="board">
+      <div class="board__grid" id="boardGrid"></div>
+      <div class="board__tokens" id="tokens"></div>
+    </div>
+  </section>
+
+  <aside class="sidebar">
+    <section class="panel panel--players">
+      <h2 class="panel__title"><span>对局 · 资产</span><span class="panel__rule"></span></h2>
+      <div id="players" class="players"></div>
+    </section>
+    <section class="panel panel--log">
+      <h2 class="panel__title">
+        <span>实况</span>
+        <button class="mini-btn" id="btnAssets" type="button">我的资产</button>
+      </h2>
+      <div class="log" id="log"></div>
+    </section>
+  </aside>
+</main>
+
+<!-- 封面 -->
+<div class="screen cover" id="cover">
+  <div class="cover__glow" aria-hidden="true"></div>
+  <div class="cover__rays" aria-hidden="true"></div>
+  <div class="cover__inner">
+    <p class="cover__kicker">A TYCOON'S NIGHTFALL</p>
+    <h1 class="cover__title">RICH</h1>
+    <div class="cover__zh">鎏 金 大 亨</div>
+    <p class="cover__slogan">掷出野望 · 买下整座城</p>
+    <div class="cover__cast" id="coverCast"></div>
+    <div class="cover__actions">
+      <button class="btn btn--primary btn--lg" id="btnNew" type="button">开始新对局</button>
+      <button class="btn btn--ghost btn--lg" id="btnContinue" type="button">继续上局</button>
+    </div>
+    <div class="cover__sub">
+      <button class="link-btn" id="btnCoverSaves" type="button">读取存档</button>
+      <span>·</span>
+      <button class="link-btn" id="btnCoverRules" type="button">玩法说明</button>
+    </div>
+    <p class="cover__note">致敬经典地产桌游 · 单机复刻</p>
+  </div>
+  <div class="cover__foot">今夜的城，只属于敢下注的人。</div>
+</div>
+
+<!-- 开局设置 -->
+<div class="screen setup hidden" id="setup">
+  <div class="setup__panel">
+    <header class="setup__head">
+      <p class="kicker">NEW GAME</p>
+      <h2>开局设置</h2>
+      <p class="muted">第一位玩家由你操作，其余席位可交给 AI。</p>
+    </header>
+    <div class="count-row" id="countRow">
+      <span class="count-row__label">玩家数量</span>
+      <div class="segmented" id="segmented">
+        <button data-count="2" type="button">2 人</button>
+        <button data-count="3" type="button">3 人</button>
+        <button data-count="4" type="button" class="on">4 人</button>
+      </div>
+    </div>
+    <div class="player-setup" id="playerSetup"></div>
+    <div class="setup__foot">
+      <button class="ghost-btn" id="btnSetupBack" type="button">返回封面</button>
+      <button class="btn btn--primary" id="btnStart" type="button">进入鎏金之城</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
