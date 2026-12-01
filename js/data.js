@@ -277,7 +277,7 @@ window.RICH_DATA = (function () {
   ];
 
   const JAIL_INDEX = 7;
-  const GOTOJAIL_INDEX = 20;
+  const GOTOJAIL_INDEX = 21;
 
   /* ---------------- 命运卡 ---------------- */
   const CHANCE_CARDS = [
