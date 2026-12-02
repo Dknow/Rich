@@ -160,8 +160,8 @@ input { font-family: inherit; }
   position: relative;
   display: grid;
   height: 100%;
-  grid-template-columns: 1.24fr repeat(6, 1fr) 1.24fr;
-  grid-template-rows: 1.24fr repeat(6, 1fr) 1.24fr;
+  grid-template-columns: 1.24fr repeat(9, 1fr) 1.24fr;
+  grid-template-rows: 1.24fr repeat(9, 1fr) 1.24fr;
   gap: 3px;
 }
 
@@ -173,7 +173,7 @@ input { font-family: inherit; }
 .tile {
   position: relative;
   display: flex; flex-direction: column; align-items: center;
-  padding: 7px 3px 4px;
+  padding: 5px 2px 3px;
   overflow: hidden;
   text-align: center;
   background:
@@ -198,26 +198,26 @@ input { font-family: inherit; }
 }
 
 .tile__band {
-  position: absolute; left: 0; right: 0; top: 0; height: 9px;
+  position: absolute; left: 0; right: 0; top: 0; height: 7px;
   background: linear-gradient(90deg, var(--c, #8b7a5a), var(--c2, var(--c, #8b7a5a)));
   box-shadow: 0 1px 0 rgba(60, 40, 10, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
-.tile[data-edge="left"] .tile__band { top: 0; bottom: 0; right: 0; left: auto; width: 9px; height: auto;
+.tile[data-edge="left"] .tile__band { top: 0; bottom: 0; right: 0; left: auto; width: 7px; height: auto;
   background: linear-gradient(180deg, var(--c), var(--c2, var(--c))); }
-.tile[data-edge="right"] .tile__band { top: 0; bottom: 0; left: 0; right: auto; width: 9px; height: auto;
+.tile[data-edge="right"] .tile__band { top: 0; bottom: 0; left: 0; right: auto; width: 7px; height: auto;
   background: linear-gradient(180deg, var(--c), var(--c2, var(--c))); }
-.tile[data-edge="top"] .tile__band { top: auto; bottom: 0; height: 9px; }
+.tile[data-edge="top"] .tile__band { top: auto; bottom: 0; height: 7px; }
 
 .tile__body {
   position: relative; z-index: 2;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
-  margin-top: 5px; width: 100%;
+  margin-top: 4px; width: 100%;
 }
 
 .seal {
-  width: 25px; height: 25px; flex: none;
+  width: 21px; height: 21px; flex: none;
   display: grid; place-items: center;
-  font-family: var(--serif); font-size: 14px; font-weight: 700; color: #5d4114;
+  font-family: var(--serif); font-size: 12px; font-weight: 700; color: #5d4114;
   border: 1px solid rgba(140, 102, 38, 0.5);
   border-radius: 4px;
   background: radial-gradient(circle at 30% 24%, #fffdf3, #ead6a9 70%);
@@ -227,13 +227,13 @@ input { font-family: inherit; }
 .tile--corner .seal { width: 30px; height: 30px; font-size: 16px; }
 
 .tile__name {
-  font-family: var(--serif); font-size: clamp(8.5px, 0.82vw, 11.5px); font-weight: 700;
-  letter-spacing: .04em; color: #34240d; line-height: 1.2;
+  font-family: var(--serif); font-size: clamp(7px, 0.62vw, 9.5px); font-weight: 700;
+  letter-spacing: .02em; color: #34240d; line-height: 1.15;
 }
 
 .tile__price {
-  font-family: var(--mono); font-size: clamp(7.5px, 0.66vw, 9.5px);
-  color: #7a5c28; letter-spacing: .04em;
+  font-family: var(--mono); font-size: clamp(6.5px, 0.52vw, 8px);
+  color: #7a5c28; letter-spacing: .02em;
 }
 
 .tile--corner .tile__name { font-size: clamp(10px, 0.95vw, 13px); }
@@ -259,6 +259,22 @@ input { font-family: inherit; }
   background: linear-gradient(180deg, #f7e6b8, #c99a3e);
   box-shadow: 0 0 0 1px rgba(90, 60, 20, 0.5);
 }
+.house-dot--hotel {
+  width: auto; height: auto; padding: 0 3px; border-radius: 2px;
+  font-size: 7px; line-height: 1.15; font-weight: 700; color: #3a2a0c;
+  background: linear-gradient(180deg, #ffe6a8, #c99a3e);
+}
+
+.tile__mortgage {
+  position: absolute; inset: 0; z-index: 4;
+  display: none; align-items: center; justify-content: center;
+  background: rgba(24, 16, 6, 0.46);
+  color: #ffd9a0; font-family: var(--serif); font-size: clamp(16px, 1.6vw, 24px);
+  letter-spacing: .2em; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+.tile.mortgaged .tile__mortgage { display: flex; }
+.tile.mortgaged .tile__body { opacity: .5; }
 
 .tile.is-current { box-shadow: inset 0 0 0 2px var(--owner, var(--gold)), 0 0 18px rgba(214, 174, 99, 0.55); z-index: 3; }
 
@@ -278,7 +294,7 @@ input { font-family: inherit; }
 /* ---------- center ---------- */
 .center {
   position: relative; overflow: hidden;
-  grid-column: 2 / 8; grid-row: 2 / 8;
+  grid-column: 2 / 11; grid-row: 2 / 11;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: clamp(6px, 1.1vh, 16px);
   padding: 18px;
@@ -871,6 +887,68 @@ input { font-family: inherit; }
 .asset-item__name { font-size: 12px; display: flex; align-items: center; gap: 7px; }
 .asset-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
 .asset-item__sub { font-size: 9.5px; color: var(--muted); margin-top: 2px; font-family: var(--mono); }
+.asset-item__actions { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 210px; }
+
+/* trade */
+.trade-opps { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.trade-opp {
+  padding: 7px 14px; border-radius: 999px; cursor: pointer;
+  font-family: var(--serif); font-size: 12px; letter-spacing: .06em;
+  color: rgba(246, 236, 214, 0.7);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(214, 174, 99, 0.24);
+  transition: all .18s var(--ease);
+}
+.trade-opp:hover { border-color: rgba(214, 174, 99, 0.6); color: var(--gold-hi); }
+.trade-opp.on { background: rgba(214, 174, 99, 0.16); border-color: rgba(214, 174, 99, 0.7); color: var(--gold-hi); }
+.trade-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.trade-col {
+  padding: 12px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(214, 174, 99, 0.14);
+  max-height: 320px; overflow-y: auto;
+}
+.trade-col h4 { margin: 0 0 8px; font-family: var(--serif); font-size: 12px; letter-spacing: .16em; color: var(--gold-hi); }
+.trade-pick {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 6px;
+  align-items: center; padding: 6px 8px; border-radius: 8px; cursor: pointer;
+  border: 1px solid transparent;
+}
+.trade-pick:hover { background: rgba(214, 174, 99, 0.08); }
+.trade-pick.is-disabled { opacity: .4; cursor: not-allowed; }
+.trade-pick input { grid-row: 1 / 3; accent-color: var(--gold); }
+.trade-pick__name { font-size: 12px; color: var(--paper); }
+.trade-pick__meta { font-family: var(--mono); font-size: 9.5px; color: var(--muted); }
+.trade-empty { font-size: 11px; color: var(--muted); margin: 6px 0; }
+.trade-cash { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 11px; color: var(--muted); }
+.trade-cash input {
+  flex: 1; min-width: 0; padding: 7px 10px; border-radius: 8px;
+  border: 1px solid rgba(214, 174, 99, 0.4);
+  background: rgba(0, 0, 0, 0.28); color: var(--gold-hi);
+  font-family: var(--mono); font-size: 13px;
+}
+.trade-cash__hint { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin-top: 4px; }
+.trade-hint { margin: 12px 0 0; font-size: 10.5px; color: var(--muted); line-height: 1.6; }
+
+/* auction & funds */
+.funds-empty { font-size: 12px; line-height: 1.7; color: rgba(246, 236, 214, 0.7); }
+.bid-box {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 14px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(214, 174, 99, 0.22);
+}
+.bid-box__row { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.bid-box__row b { font-family: var(--mono); color: var(--gold-hi); }
+.bid-box__label { font-size: 11px; letter-spacing: .14em; color: rgba(246, 236, 214, 0.7); margin-top: 4px; }
+.bid-box__input {
+  width: 100%; padding: 10px 12px; border-radius: 9px;
+  border: 1px solid rgba(214, 174, 99, 0.4);
+  background: rgba(0, 0, 0, 0.28); color: var(--gold-hi);
+  font-family: var(--mono); font-size: 16px;
+}
+.bid-box__input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px rgba(214, 174, 99, 0.18); }
+.bid-box__hint { font-size: 10px; line-height: 1.6; color: var(--muted); }
 
 /* ---------- toasts ---------- */
 .toasts {

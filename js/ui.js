@@ -29,14 +29,14 @@ window.RICH_UI = (function () {
   }
 
   function gridPos(i) {
-    if (i === 0) return { r: 8, c: 8 };
-    if (i < 7) return { r: 8, c: 8 - i };
-    if (i === 7) return { r: 8, c: 1 };
-    if (i < 14) return { r: 8 - (i - 7), c: 1 };
-    if (i === 14) return { r: 1, c: 1 };
-    if (i < 21) return { r: 1, c: i - 13 };
-    if (i === 21) return { r: 1, c: 8 };
-    return { r: i - 20, c: 8 };
+    if (i === 0) return { r: 11, c: 11 };
+    if (i < 10) return { r: 11, c: 11 - i };
+    if (i === 10) return { r: 11, c: 1 };
+    if (i < 20) return { r: 11 - (i - 10), c: 1 };
+    if (i === 20) return { r: 1, c: 1 };
+    if (i < 30) return { r: 1, c: i - 19 };
+    if (i === 30) return { r: 1, c: 11 };
+    return { r: i - 29, c: 11 };
   }
 
   /* ---------------- 音效 ---------------- */
@@ -106,7 +106,21 @@ window.RICH_UI = (function () {
           <span class="tile__price">¥${tile.price}</span>
         </div>
         <span class="tile__owner"></span>
-        <span class="tile__houses"></span>`;
+        <span class="tile__houses"></span>
+        <span class="tile__mortgage">押</span>`;
+    } else if (tile.type === 'railroad' || tile.type === 'utility') {
+      const tone = tile.type === 'railroad' ? ['#3c4a52', '#1f2a30'] : ['#2f8f9e', '#17545e'];
+      extraClass = tile.type === 'railroad' ? ' tile--rail' : ' tile--util';
+      inner = `
+        <div class="tile__band" style="--c:${tone[0]};--c2:${tone[1]}"></div>
+        <div class="tile__body">
+          <span class="seal">${tile.seal}</span>
+          <span class="tile__name">${tile.name}</span>
+          <span class="tile__price">¥${tile.price}</span>
+        </div>
+        <span class="tile__owner"></span>
+        <span class="tile__houses"></span>
+        <span class="tile__mortgage">押</span>`;
     } else if (tile.type === 'start') {
       extraClass = ' tile--start';
       inner = `<div class="tile__body">
@@ -331,15 +345,19 @@ window.RICH_UI = (function () {
       const ownerId = game.owners[tile.id];
       const owner = ownerId != null ? game.players[ownerId] : null;
 
-      if (tile.type === 'property') {
+      if (tile.type === 'property' || tile.type === 'railroad' || tile.type === 'utility') {
+        const mortgage = !!(game.mortgaged && game.mortgaged[tile.id]);
         el.classList.toggle('owned', !!owner);
+        el.classList.toggle('mortgaged', mortgage);
         if (owner) el.style.setProperty('--owner', owner.color);
         const dot = el.querySelector('.tile__owner');
         if (dot && owner) dot.style.setProperty('--owner', owner.color);
         const houses = el.querySelector('.tile__houses');
         if (houses) {
           const level = game.houses[tile.id] || 0;
-          houses.innerHTML = Array.from({ length: level }, () => '<span class="house-dot"></span>').join('');
+          houses.innerHTML = level >= 4
+            ? '<span class="house-dot house-dot--hotel">旅</span>'
+            : Array.from({ length: level }, () => '<span class="house-dot"></span>').join('');
         }
       }
 
@@ -366,7 +384,7 @@ window.RICH_UI = (function () {
     if (!box) return;
     box.innerHTML = game.players.map((p) => {
       const props = game.owners;
-      const count = D.BOARD.filter((t) => t.type === 'property' && props[t.id] === p.id).length;
+      const count = D.BOARD.filter((t) => (t.type === 'property' || t.type === 'railroad' || t.type === 'utility') && props[t.id] === p.id).length;
       const active = game.current === p.id && !game.over;
       return `<div class="player${active ? ' active' : ''}${p.bankrupt ? ' bankrupt' : ''}" data-pid="${p.id}" style="--pc:${p.color}">
         <div class="player__avatar">${D.CHARACTERS[p.charId].svg}</div>
@@ -450,7 +468,13 @@ window.RICH_UI = (function () {
         btn.addEventListener('click', () => {
           const action = o.actions[Number(btn.dataset.idx)];
           if (action && action.keepOpen) { if (action.onClick) action.onClick(); return; }
-          finish(action ? action.value : null);
+          let value = action ? action.value : null;
+          if (action && typeof action.read === 'function') {
+            const read = action.read(root);
+            if (read === false) return;
+            value = read;
+          }
+          finish(value);
         });
       });
       if (o.dismissible !== false) {
@@ -489,27 +513,99 @@ window.RICH_UI = (function () {
     setTimeout(() => el.remove(), 1600);
   }
 
-  /* ---------------- 股票/地产弹窗内容 ---------------- */
+  /* ---------------- 地契 / 拍卖弹窗内容 ---------------- */
   function deedHTML(game, tile) {
+    const owner = game.owners[tile.id] != null ? game.players[game.owners[tile.id]] : null;
+    const mortgage = RICH_ENGINE.isMortgaged(game, tile.id);
+
+    if (tile.type === 'railroad' || tile.type === 'utility') {
+      const isRail = tile.type === 'railroad';
+      const tone = isRail ? ['#3c4a52', '#1f2a30'] : ['#2f8f9e', '#17545e'];
+      const count = owner ? RICH_ENGINE.countOwnedType(game, owner.id, tile.type) : 0;
+      const rentRows = isRail
+        ? [250, 500, 1000, 2000].map((v, i) => `<div class="deed__row"><span>持有 ${i + 1} 条</span><b>${money(v)}</b></div>`).join('')
+        : `<div class="deed__row"><span>持有 1 家</span><b>骰点 ×400</b></div>
+           <div class="deed__row"><span>持有 2 家</span><b>骰点 ×1000</b></div>`;
+      const current = mortgage ? '已抵押 · 0' : (owner
+        ? (isRail ? money(RICH_ENGINE.railroadRent(game, tile)) : `骰点 ×${count >= 2 ? 1000 : 400}`)
+        : '未售出');
+      return `<div class="deed" style="--c:${tone[0]};--c2:${tone[1]}">
+        <div class="deed__band"><b>${tile.name}</b><span>¥${tile.price}</span></div>
+        <div class="deed__body">
+          <div class="deed__row"><span>类型</span><b>${isRail ? '铁路站' : '公用事业'}</b></div>
+          ${rentRows}
+          <div class="deed__row"><span>当前持有</span><b>${count} ${isRail ? '条' : '家'}</b></div>
+          <div class="deed__row"><span>当前租金</span><b>${current}</b></div>
+          <div class="deed__row"><span>抵押可得</span><b>${money(RICH_ENGINE.mortgageValue(tile))}</b></div>
+          <div class="deed__row"><span>赎回费用</span><b>${money(RICH_ENGINE.redeemCost(tile))}</b></div>
+          <div class="deed__row"><span>抵押状态</span><b>${mortgage ? '已抵押' : '未抵押'}</b></div>
+          <div class="deed__row"><span>持有者</span><b>${owner ? esc(owner.name) : '银行'}</b></div>
+        </div>
+        <div class="deed__seal">${tile.seal}</div>
+      </div>`;
+    }
+
     const dist = D.DISTRICTS[tile.district];
     const full = game.owners[tile.id] != null && RICH_ENGINE.ownsFullSet(game, game.owners[tile.id], tile.district);
     const level = game.houses[tile.id] || 0;
     const rent = RICH_ENGINE.rentFor(game, tile);
-    const owner = game.owners[tile.id] != null ? game.players[game.owners[tile.id]] : null;
     const cost = RICH_ENGINE.buildCost(tile);
+    const labels = ['空地', '小屋', '洋楼', '大厦', '旅馆'];
     return `<div class="deed" style="--c:${dist.color};--c2:${dist.deep}">
       <div class="deed__band"><b>${tile.name}</b><span>¥${tile.price}</span></div>
       <div class="deed__body">
         <div class="deed__row"><span>所属地区</span><b>${dist.name}</b></div>
         <div class="deed__row"><span>基础地租</span><b>${money(RICH_ENGINE.baseRent(tile))}</b></div>
         <div class="deed__row"><span>集齐色组</span><b>租金 ×2</b></div>
-        <div class="deed__row"><span>当前建筑</span><b>${level ? ['', '小屋', '洋楼', '大厦'][level] : '空地'}</b></div>
-        <div class="deed__row"><span>当前租金</span><b>${owner ? money(rent) : '未售出'}</b></div>
+        <div class="deed__row"><span>当前建筑</span><b>${labels[level] || '空地'}</b></div>
+        <div class="deed__row"><span>当前租金</span><b>${mortgage ? '已抵押 · 0' : (owner ? money(rent) : '未售出')}</b></div>
         <div class="deed__row"><span>建造费用</span><b>${money(cost)} / 级</b></div>
+        <div class="deed__row"><span>抵押可得</span><b>${money(RICH_ENGINE.mortgageValue(tile))}</b></div>
+        <div class="deed__row"><span>赎回费用</span><b>${money(RICH_ENGINE.redeemCost(tile))}</b></div>
+        <div class="deed__row"><span>抵押状态</span><b>${mortgage ? '已抵押' : '未抵押'}</b></div>
         <div class="deed__row"><span>持有者</span><b>${owner ? esc(owner.name) : '银行'}</b></div>
       </div>
       <div class="deed__seal">${full ? '满' : tile.seal}</div>
     </div>`;
+  }
+
+  function promptBid(opts) {
+    const o = opts || {};
+    const min = Math.max(0, Math.round((o.min || 0) / 10) * 10);
+    const max = Math.max(min, Math.floor((o.max || min) / 10) * 10);
+    const suggest = Math.min(max, Math.max(min, Math.round((o.suggest || min) / 10) * 10));
+    return modal({
+      kicker: o.kicker || 'AUCTION',
+      title: o.title || '拍卖',
+      desc: o.desc || '',
+      dismissible: false,
+      body: `<div class="bid-box">
+        <div class="bid-box__row"><span>起拍价</span><b>${money(min)}</b></div>
+        <div class="bid-box__row"><span>你的现金</span><b>${money(o.cash || max)}</b></div>
+        <label class="bid-box__label" for="bidInput">输入你的最高暗标</label>
+        <input class="bid-box__input" id="bidInput" type="number" min="${min}" max="${max}" step="10" value="${suggest}" />
+        <p class="bid-box__hint">暗标拍卖：出价最高者得地，同价按座次先后判定。</p>
+      </div>`,
+      actions: [
+        {
+          label: '确认出价',
+          read: (root) => {
+            const input = root.querySelector('#bidInput');
+            const value = Math.round(Number(input && input.value) / 10) * 10;
+            if (!Number.isFinite(value) || value < min) {
+              toast(`出价不能低于 ${money(min)}`, 'bad');
+              return false;
+            }
+            if (value > max) {
+              toast(`出价不能超过现金 ${money(max)}`, 'bad');
+              return false;
+            }
+            return value;
+          }
+        },
+        { label: '放弃竞拍', value: null, kind: 'ghost' }
+      ]
+    });
   }
 
   /* ---------------- 初始化 ---------------- */
@@ -538,6 +634,7 @@ window.RICH_UI = (function () {
     toast,
     floatCash,
     deedHTML,
+    promptBid,
     sleep
   };
 })();

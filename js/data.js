@@ -9,10 +9,13 @@ window.RICH_DATA = (function () {
     startCash: 15000,
     passStart: 3000,
     jailFine: 1500,
-    maxHouses: 3,
+    maxHouses: 4,
     startBonus: 1000,
     sellRate: 0.5,
-    buildRate: 0.4
+    buildRate: 0.4,
+    mortgageRate: 0.5,
+    redeemRate: 1.1,
+    auctionMin: 50
   };
 
   const SLOGAN = '掷出野望 · 买下整座城';
@@ -23,7 +26,9 @@ window.RICH_DATA = (function () {
     amber:   { name: '琥珀区', color: '#c4893a', deep: '#8a5a1e' },
     azure:   { name: '天青区', color: '#3f7fb3', deep: '#26577d' },
     violet:  { name: '紫檀区', color: '#8763a8', deep: '#553a70' },
-    crimson: { name: '丹霞区', color: '#b04a3f', deep: '#762b25' }
+    crimson: { name: '丹霞区', color: '#b04a3f', deep: '#762b25' },
+    gold:    { name: '鎏金区', color: '#d9a441', deep: '#9c7430' },
+    ink:     { name: '玄墨区', color: '#4a5568', deep: '#2d3748' }
   };
 
   /* ---------------- 角色立绘 ---------------- */
@@ -247,37 +252,49 @@ window.RICH_DATA = (function () {
   /* ---------------- 棋盘 ---------------- */
   const BOARD = [
     { id: 0,  type: 'start',    name: '起点',     corner: true, edge: 'corner', desc: '经过或停留可领取 ¥3000 薪水' },
-    { id: 1,  type: 'property', name: '铜锣湾',   edge: 'bottom', district: 'jade',    price: 800,  seal: '湾' },
-    { id: 2,  type: 'property', name: '旺角',     edge: 'bottom', district: 'jade',    price: 900,  seal: '角' },
-    { id: 3,  type: 'chance',   name: '命运',     edge: 'bottom', desc: '抽一张命运卡，听天由命' },
-    { id: 4,  type: 'property', name: '尖沙咀',   edge: 'bottom', district: 'jade',    price: 1000, seal: '沙' },
-    { id: 5,  type: 'tax',      name: '税务局',   edge: 'bottom', amount: 800, desc: '缴纳 ¥800，款项汇入免费停车奖池' },
-    { id: 6,  type: 'property', name: '中环',     edge: 'bottom', district: 'rose',    price: 1200, seal: '环' },
-    { id: 7,  type: 'jail',     name: '探监处',   corner: true, edge: 'corner', desc: '路过看看，别住进来' },
-    { id: 8,  type: 'property', name: '外滩',     edge: 'left',   district: 'rose',    price: 1300, seal: '滩' },
-    { id: 9,  type: 'property', name: '南京路',   edge: 'left',   district: 'rose',    price: 1400, seal: '路' },
-    { id: 10, type: 'news',     name: '新闻',     edge: 'left',   desc: '一条全城新闻，影响所有玩家' },
-    { id: 11, type: 'property', name: '陆家嘴',   edge: 'left',   district: 'amber',   price: 1600, seal: '嘴' },
-    { id: 12, type: 'property', name: '静安寺',   edge: 'left',   district: 'amber',   price: 1700, seal: '寺' },
-    { id: 13, type: 'property', name: '曾厝垵',   edge: 'left',   district: 'violet',  price: 2100, seal: '厝' },
-    { id: 14, type: 'free',     name: '免费停车', corner: true, edge: 'corner', desc: '拿走奖池里的全部现金' },
-    { id: 15, type: 'property', name: '西湖',     edge: 'top',    district: 'azure',   price: 1800, seal: '湖' },
-    { id: 16, type: 'property', name: '钱塘江',   edge: 'top',    district: 'azure',   price: 1900, seal: '江' },
-    { id: 17, type: 'chance',   name: '命运',     edge: 'top',    desc: '抽一张命运卡，听天由命' },
-    { id: 18, type: 'property', name: '鼓浪屿',   edge: 'top',    district: 'azure',   price: 2000, seal: '屿' },
-    { id: 19, type: 'tax',      name: '城市维护费', edge: 'top',  amount: 1000, desc: '缴纳 ¥1000，款项汇入免费停车奖池' },
-    { id: 20, type: 'news',     name: '新闻',     edge: 'top',    desc: '一条全城新闻，影响所有玩家' },
-    { id: 21, type: 'gotojail', name: '入狱',     corner: true, edge: 'corner', desc: '立刻移入监狱，不发薪水' },
-    { id: 22, type: 'property', name: '太古里',   edge: 'right',  district: 'violet',  price: 2300, seal: '里' },
-    { id: 23, type: 'property', name: '春熙路',   edge: 'right',  district: 'violet',  price: 2350, seal: '熙' },
-    { id: 24, type: 'chance',   name: '命运',     edge: 'right',  desc: '抽一张命运卡，听天由命' },
-    { id: 25, type: 'property', name: '后海',     edge: 'right',  district: 'crimson', price: 2600, seal: '海' },
-    { id: 26, type: 'property', name: '三里屯',   edge: 'right',  district: 'crimson', price: 2700, seal: '屯' },
-    { id: 27, type: 'property', name: '长安街',   edge: 'right',  district: 'crimson', price: 3200, seal: '安' }
+    { id: 1,  type: 'property', name: '铜锣湾',   edge: 'bottom', district: 'jade',    price: 500,  seal: '湾' },
+    { id: 2,  type: 'news',     name: '新闻',     edge: 'bottom', desc: '一条全城新闻，影响所有玩家' },
+    { id: 3,  type: 'property', name: '旺角',     edge: 'bottom', district: 'jade',    price: 600,  seal: '角' },
+    { id: 4,  type: 'tax',      name: '税务局',   edge: 'bottom', amount: 500, mode: 'income', desc: '缴纳固定税额，或按总资产 10% 缴纳，款项汇入免费停车奖池' },
+    { id: 5,  type: 'railroad', name: '港铁',     edge: 'bottom', price: 2000, seal: '铁', desc: '铁路站：持有越多，过路费越高' },
+    { id: 6,  type: 'property', name: '中环',     edge: 'bottom', district: 'rose',    price: 900,  seal: '环' },
+    { id: 7,  type: 'chance',   name: '命运',     edge: 'bottom', desc: '抽一张命运卡，听天由命' },
+    { id: 8,  type: 'property', name: '外滩',     edge: 'bottom', district: 'rose',    price: 1000, seal: '滩' },
+    { id: 9,  type: 'property', name: '南京路',   edge: 'bottom', district: 'rose',    price: 1100, seal: '路' },
+    { id: 10, type: 'jail',     name: '探监处',   corner: true, edge: 'corner', desc: '路过看看，别住进来' },
+    { id: 11, type: 'property', name: '陆家嘴',   edge: 'left',   district: 'amber',   price: 1300, seal: '嘴' },
+    { id: 12, type: 'utility',  name: '电力公司', edge: 'left',   price: 1500, seal: '电', desc: '公用事业：租金为骰子点数 ×400，持有两家时 ×1000' },
+    { id: 13, type: 'property', name: '静安寺',   edge: 'left',   district: 'amber',   price: 1400, seal: '寺' },
+    { id: 14, type: 'property', name: '曾厝垵',   edge: 'left',   district: 'amber',   price: 1500, seal: '厝' },
+    { id: 15, type: 'railroad', name: '城际铁路', edge: 'left',   price: 2000, seal: '城', desc: '铁路站：持有越多，过路费越高' },
+    { id: 16, type: 'property', name: '西湖',     edge: 'top',    district: 'azure',   price: 1700, seal: '湖' },
+    { id: 17, type: 'news',     name: '新闻',     edge: 'top',    desc: '一条全城新闻，影响所有玩家' },
+    { id: 18, type: 'property', name: '钱塘江',   edge: 'top',    district: 'azure',   price: 1800, seal: '江' },
+    { id: 19, type: 'property', name: '鼓浪屿',   edge: 'top',    district: 'azure',   price: 1900, seal: '屿' },
+    { id: 20, type: 'free',     name: '免费停车', corner: true, edge: 'corner', desc: '拿走奖池里的全部现金' },
+    { id: 21, type: 'property', name: '太古里',   edge: 'right',  district: 'violet',  price: 2100, seal: '里' },
+    { id: 22, type: 'chance',   name: '命运',     edge: 'right',  desc: '抽一张命运卡，听天由命' },
+    { id: 23, type: 'property', name: '春熙路',   edge: 'right',  district: 'violet',  price: 2200, seal: '熙' },
+    { id: 24, type: 'property', name: '宽窄巷',   edge: 'right',  district: 'violet',  price: 2300, seal: '巷' },
+    { id: 25, type: 'railroad', name: '高铁',     edge: 'right',  price: 2000, seal: '高', desc: '铁路站：持有越多，过路费越高' },
+    { id: 26, type: 'property', name: '后海',     edge: 'right',  district: 'crimson', price: 2500, seal: '海' },
+    { id: 27, type: 'property', name: '三里屯',   edge: 'right',  district: 'crimson', price: 2600, seal: '屯' },
+    { id: 28, type: 'utility',  name: '自来水厂', edge: 'right',  price: 1500, seal: '水', desc: '公用事业：租金为骰子点数 ×400，持有两家时 ×1000' },
+    { id: 29, type: 'property', name: '长安街',   edge: 'right',  district: 'crimson', price: 2700, seal: '安' },
+    { id: 30, type: 'gotojail', name: '入狱',     corner: true, edge: 'corner', desc: '立刻移入监狱，不发薪水' },
+    { id: 31, type: 'property', name: '王府井',   edge: 'right',  district: 'gold',    price: 2900, seal: '井' },
+    { id: 32, type: 'property', name: '金融街',   edge: 'right',  district: 'gold',    price: 3000, seal: '金' },
+    { id: 33, type: 'news',     name: '新闻',     edge: 'right',  desc: '一条全城新闻，影响所有玩家' },
+    { id: 34, type: 'property', name: '中关村',   edge: 'right',  district: 'gold',    price: 3100, seal: '关' },
+    { id: 35, type: 'railroad', name: '机场快线', edge: 'right',  price: 2000, seal: '机', desc: '铁路站：持有越多，过路费越高' },
+    { id: 36, type: 'chance',   name: '命运',     edge: 'right',  desc: '抽一张命运卡，听天由命' },
+    { id: 37, type: 'property', name: '香山',     edge: 'right',  district: 'ink',     price: 3600, seal: '香' },
+    { id: 38, type: 'tax',      name: '城市维护费', edge: 'right', amount: 1000, desc: '缴纳 ¥1000，款项汇入免费停车奖池' },
+    { id: 39, type: 'property', name: '雁栖湖',   edge: 'right',  district: 'ink',     price: 4000, seal: '雁' }
   ];
 
-  const JAIL_INDEX = 7;
-  const GOTOJAIL_INDEX = 21;
+  const JAIL_INDEX = 10;
+  const GOTOJAIL_INDEX = 30;
 
   /* ---------------- 命运卡 ---------------- */
   const CHANCE_CARDS = [
@@ -292,7 +309,11 @@ window.RICH_DATA = (function () {
     { title: '东窗事发', text: '有人举报了你的避税手法，去监狱冷静一下。', effect: { jail: true }, tone: 'bad' },
     { title: '回到起点', text: '你被请回起点重新出发，顺便领一份薪水。', effect: { toStart: true }, tone: 'neutral' },
     { title: '出狱许可证', text: '一位神秘朋友送来一张免罪符，留着关键时刻用。', effect: { jailCard: true }, tone: 'good' },
-    { title: '旧仓库拆迁', text: '你遗忘多年的旧仓库被高价收走，入账 ¥2400。', effect: { money: 2400 }, tone: 'good' }
+    { title: '旧仓库拆迁', text: '你遗忘多年的旧仓库被高价收走，入账 ¥2400。', effect: { money: 2400 }, tone: 'good' },
+    { title: '顺路搭车', text: '一位铁路大亨邀你同行，前往最近的铁路站；若是他人产业，需支付双倍过路费。', effect: { nearestRailroad: true, doubleRent: true }, tone: 'neutral' },
+    { title: '公用事业巡检', text: '你被派去巡检最近的公用事业，落地后按骰点结算租金。', effect: { nearestUtility: true }, tone: 'neutral' },
+    { title: '城市维修基金', text: '名下每级建筑需缴纳 ¥150 维修费。', effect: { payPerHouse: 150 }, tone: 'bad' },
+    { title: '专车直达', text: '朋友的专车把你直接送到免费停车场。', effect: { moveToTile: 20 }, tone: 'neutral' }
   ];
 
   /* ---------------- 新闻事件 ---------------- */
@@ -302,12 +323,22 @@ window.RICH_DATA = (function () {
     { title: '房产税改革', text: '有房一族按每处地产缴纳 ¥120 税费。', effect: { perProperty: -120 }, tone: 'bad' },
     { title: '城市庆典', text: '市长向免费停车奖池注入 ¥1500。', effect: { pool: 1500 }, tone: 'neutral' },
     { title: '神秘富豪', text: '一位匿名富豪随机资助了一位玩家 ¥3000。', effect: { random: 3000 }, tone: 'good' },
-    { title: '扶贫计划', text: '资产最少的玩家获得 ¥1800 补贴。', effect: { poorest: 1800 }, tone: 'neutral' }
+    { title: '扶贫计划', text: '资产最少的玩家获得 ¥1800 补贴。', effect: { poorest: 1800 }, tone: 'neutral' },
+    { title: '基建狂潮', text: '城市大兴土木，每位玩家按建筑每级缴纳 ¥100 维护费。', effect: { payPerHouse: 100 }, tone: 'bad' },
+    { title: '股市分红', text: '上市公司集体派息，每位玩家获得 ¥600。', effect: { allMoney: 600 }, tone: 'good' },
+    { title: '地价评估', text: '资产最少的玩家获得 ¥2000 估值补贴。', effect: { poorest: 2000 }, tone: 'neutral' },
+    { title: '城市规划', text: '政府向免费停车奖池注入 ¥2000。', effect: { pool: 2000 }, tone: 'neutral' },
+    { title: '通胀压力', text: '物价上涨，每位玩家支出 ¥400。', effect: { allMoney: -400 }, tone: 'bad' },
+    { title: '旅游旺季', text: '游客涌入，抽卡者向每位对手收取 ¥300。', effect: { collectEach: 300 }, tone: 'good' },
+    { title: '慈善义卖', text: '全城义卖，每位玩家向奖池捐出 ¥300。', effect: { allMoney: -300 }, tone: 'neutral' },
+    { title: '富豪榜', text: '一位匿名富豪随机资助一位玩家 ¥2500。', effect: { random: 2500 }, tone: 'good' },
+    { title: '利息上调', text: '银行加息，有地一族每处地产缴纳 ¥100。', effect: { perProperty: -100 }, tone: 'bad' },
+    { title: '城市嘉年华', text: '全城狂欢，每位玩家获得 ¥500。', effect: { allMoney: 500 }, tone: 'good' }
   ];
 
   /* =========================================================
      地图扩展：东京 · 失落三十年（1989 — 2026）
-     保持 28 格结构与色组划分不变，仅替换地名 / 色区 / 卡牌文案
+     40 格结构：22 处地产 + 4 条铁路 + 2 家公用事业
      ========================================================= */
 
   const TOKYO_DISTRICTS = {
@@ -316,38 +347,52 @@ window.RICH_DATA = (function () {
     takyu:       { name: '高级住宅', color: '#c4893a', deep: '#8a5a1e' },
     fukutoshin:  { name: '三大副都心', color: '#b8435c', deep: '#7d2a3c' },
     tobu:        { name: '东部再开发', color: '#3f7fb3', deep: '#26577d' },
-    toshin:      { name: '都心金融', color: '#d9a441', deep: '#9c7430' }
+    toshin:      { name: '都心金融', color: '#d9a441', deep: '#9c7430' },
+    bay:         { name: '湾岸新区', color: '#3f8f9e', deep: '#1f5b66' },
+    yamanote:    { name: '山手核心', color: '#8a5a9e', deep: '#553070' }
   };
 
   const TOKYO_BOARD = [
     { id: 0,  type: 'start',    name: '起点',       corner: true, edge: 'corner', desc: '1989 年末日经站上 38915 点，泡沫顶点。经过或停留可领取薪水。' },
-    { id: 1,  type: 'property', name: '足立区',     edge: 'bottom', district: 'shitamachi',  price: 600,  seal: '足' },
-    { id: 2,  type: 'property', name: '葛饰区',     edge: 'bottom', district: 'shitamachi',  price: 700,  seal: '葛' },
-    { id: 3,  type: 'chance',   name: '命运',       edge: 'bottom', desc: '抽一张命运卡，听天由命' },
-    { id: 4,  type: 'property', name: '江户川区',   edge: 'bottom', district: 'shitamachi',  price: 800,  seal: '江' },
-    { id: 5,  type: 'tax',      name: '固定资产税', edge: 'bottom', amount: 800, desc: '缴纳 ¥800，款项汇入免费停车奖池' },
-    { id: 6,  type: 'property', name: '中野',       edge: 'bottom', district: 'nishi',       price: 1000, seal: '中' },
-    { id: 7,  type: 'jail',     name: '探监处',     corner: true, edge: 'corner', desc: '90 年代不良债清理的缩影，路过看看' },
-    { id: 8,  type: 'property', name: '板桥',       edge: 'left',   district: 'nishi',       price: 1100, seal: '板' },
-    { id: 9,  type: 'property', name: '练马',       edge: 'left',   district: 'nishi',       price: 1200, seal: '練' },
-    { id: 10, type: 'news',     name: '新闻',       edge: 'left',   desc: '一条全城新闻，影响所有玩家' },
-    { id: 11, type: 'property', name: '世田谷',     edge: 'left',   district: 'takyu',       price: 1400, seal: '世' },
-    { id: 12, type: 'property', name: '目黑',       edge: 'left',   district: 'takyu',       price: 1500, seal: '目' },
-    { id: 13, type: 'property', name: '涩谷',       edge: 'left',   district: 'fukutoshin',  price: 1700, seal: '渋' },
-    { id: 14, type: 'free',     name: '免费停车',   corner: true, edge: 'corner', desc: '零利率年代的休眠存款，停在这里拿走奖池全部现金' },
-    { id: 15, type: 'property', name: '上野',       edge: 'top',    district: 'tobu',        price: 2000, seal: '上' },
-    { id: 16, type: 'property', name: '浅草',       edge: 'top',    district: 'tobu',        price: 2100, seal: '浅' },
-    { id: 17, type: 'chance',   name: '命运',       edge: 'top',    desc: '抽一张命运卡，听天由命' },
-    { id: 18, type: 'property', name: '秋叶原',     edge: 'top',    district: 'tobu',        price: 2200, seal: '秋' },
-    { id: 19, type: 'tax',      name: '都市计划税', edge: 'top',    amount: 1000, desc: '缴纳 ¥1000，款项汇入免费停车奖池' },
-    { id: 20, type: 'news',     name: '新闻',       edge: 'top',    desc: '一条全城新闻，影响所有玩家' },
-    { id: 21, type: 'gotojail', name: '入狱',       corner: true, edge: 'corner', desc: '企业破产整顿，立刻移入监狱，不发薪水' },
-    { id: 22, type: 'property', name: '新宿',       edge: 'right',  district: 'fukutoshin',  price: 1800, seal: '新' },
-    { id: 23, type: 'property', name: '池袋',       edge: 'right',  district: 'fukutoshin',  price: 1900, seal: '池' },
-    { id: 24, type: 'chance',   name: '命运',       edge: 'right',  desc: '抽一张命运卡，听天由命' },
-    { id: 25, type: 'property', name: '银座',       edge: 'right',  district: 'toshin',      price: 2600, seal: '銀' },
-    { id: 26, type: 'property', name: '丸之内',     edge: 'right',  district: 'toshin',      price: 2800, seal: '丸' },
-    { id: 27, type: 'property', name: '日本桥',     edge: 'right',  district: 'toshin',      price: 3200, seal: '橋' }
+    { id: 1,  type: 'property', name: '足立区',     edge: 'bottom', district: 'shitamachi', price: 600,  seal: '足' },
+    { id: 2,  type: 'news',     name: '新闻',       edge: 'bottom', desc: '一条全城新闻，影响所有玩家' },
+    { id: 3,  type: 'property', name: '葛饰区',     edge: 'bottom', district: 'shitamachi', price: 700,  seal: '葛' },
+    { id: 4,  type: 'tax',      name: '固定资产税', edge: 'bottom', amount: 500, mode: 'income', desc: '缴纳固定税额，或按总资产 10% 缴纳，款项汇入免费停车奖池' },
+    { id: 5,  type: 'railroad', name: '山手线',     edge: 'bottom', price: 2000, seal: '山', desc: '铁路站：持有越多，过路费越高' },
+    { id: 6,  type: 'property', name: '中野',       edge: 'bottom', district: 'nishi',       price: 900,  seal: '中' },
+    { id: 7,  type: 'chance',   name: '命运',       edge: 'bottom', desc: '抽一张命运卡，听天由命' },
+    { id: 8,  type: 'property', name: '板桥',       edge: 'bottom', district: 'nishi',       price: 1000, seal: '板' },
+    { id: 9,  type: 'property', name: '练马',       edge: 'bottom', district: 'nishi',       price: 1100, seal: '練' },
+    { id: 10, type: 'jail',     name: '探监处',     corner: true, edge: 'corner', desc: '90 年代不良债清理的缩影，路过看看' },
+    { id: 11, type: 'property', name: '世田谷',     edge: 'left',   district: 'takyu',       price: 1300, seal: '世' },
+    { id: 12, type: 'utility',  name: '东京电力',   edge: 'left',   price: 1500, seal: '电', desc: '公用事业：租金为骰子点数 ×400，持有两家时 ×1000' },
+    { id: 13, type: 'property', name: '目黑',       edge: 'left',   district: 'takyu',       price: 1400, seal: '目' },
+    { id: 14, type: 'property', name: '二子玉川',   edge: 'left',   district: 'takyu',       price: 1500, seal: '二' },
+    { id: 15, type: 'railroad', name: '京滨东北线', edge: 'left',   price: 2000, seal: '京', desc: '铁路站：持有越多，过路费越高' },
+    { id: 16, type: 'property', name: '新宿',       edge: 'top',    district: 'fukutoshin',  price: 1700, seal: '新' },
+    { id: 17, type: 'news',     name: '新闻',       edge: 'top',    desc: '一条全城新闻，影响所有玩家' },
+    { id: 18, type: 'property', name: '池袋',       edge: 'top',    district: 'fukutoshin',  price: 1800, seal: '池' },
+    { id: 19, type: 'property', name: '涩谷',       edge: 'top',    district: 'fukutoshin',  price: 1900, seal: '渋' },
+    { id: 20, type: 'free',     name: '免费停车',   corner: true, edge: 'corner', desc: '零利率年代的休眠存款，停在这里拿走奖池全部现金' },
+    { id: 21, type: 'property', name: '上野',       edge: 'right',  district: 'tobu',        price: 2100, seal: '上' },
+    { id: 22, type: 'chance',   name: '命运',       edge: 'right',  desc: '抽一张命运卡，听天由命' },
+    { id: 23, type: 'property', name: '浅草',       edge: 'right',  district: 'tobu',        price: 2200, seal: '浅' },
+    { id: 24, type: 'property', name: '秋叶原',     edge: 'right',  district: 'tobu',        price: 2300, seal: '秋' },
+    { id: 25, type: 'railroad', name: '总武线',     edge: 'right',  price: 2000, seal: '总', desc: '铁路站：持有越多，过路费越高' },
+    { id: 26, type: 'property', name: '银座',       edge: 'right',  district: 'toshin',      price: 2500, seal: '銀' },
+    { id: 27, type: 'property', name: '丸之内',     edge: 'right',  district: 'toshin',      price: 2600, seal: '丸' },
+    { id: 28, type: 'utility',  name: '东京水道',   edge: 'right',  price: 1500, seal: '水', desc: '公用事业：租金为骰子点数 ×400，持有两家时 ×1000' },
+    { id: 29, type: 'property', name: '日本桥',     edge: 'right',  district: 'toshin',      price: 2700, seal: '橋' },
+    { id: 30, type: 'gotojail', name: '入狱',       corner: true, edge: 'corner', desc: '企业破产整顿，立刻移入监狱，不发薪水' },
+    { id: 31, type: 'property', name: '台场',       edge: 'right',  district: 'bay',         price: 2900, seal: '台' },
+    { id: 32, type: 'property', name: '丰洲',       edge: 'right',  district: 'bay',         price: 3000, seal: '豊' },
+    { id: 33, type: 'news',     name: '新闻',       edge: 'right',  desc: '一条全城新闻，影响所有玩家' },
+    { id: 34, type: 'property', name: '晴海',       edge: 'right',  district: 'bay',         price: 3100, seal: '晴' },
+    { id: 35, type: 'railroad', name: '临海线',     edge: 'right',  price: 2000, seal: '臨', desc: '铁路站：持有越多，过路费越高' },
+    { id: 36, type: 'chance',   name: '命运',       edge: 'right',  desc: '抽一张命运卡，听天由命' },
+    { id: 37, type: 'property', name: '六本木',     edge: 'right',  district: 'yamanote',    price: 3600, seal: '六' },
+    { id: 38, type: 'tax',      name: '都市计划税', edge: 'right',  amount: 1000, desc: '缴纳 ¥1000，款项汇入免费停车奖池' },
+    { id: 39, type: 'property', name: '麻布台',     edge: 'right',  district: 'yamanote',    price: 4000, seal: '麻' }
   ];
 
   const TOKYO_CHANCE_CARDS = [
@@ -363,7 +408,10 @@ window.RICH_DATA = (function () {
     { title: '入境游热潮', text: '访日游客激增，你抛出早年囤积的资产，每位对手献上 ¥500 敬意。', effect: { collectEach: 500 }, tone: 'good' },
     { title: '日经新高', text: '指数刷新历史高位，市场情绪高涨，向前疾驰三格。', effect: { move: 3 }, tone: 'good' },
     { title: '政策逆转', text: '2024 年央行终结负利率，市场剧烈震荡，后退两格。', effect: { move: -2 }, tone: 'bad' },
-    { title: '央行援手', text: '央行向你伸出援手，送来一张免罪符，留着关键时刻用。', effect: { jailCard: true }, tone: 'good' }
+    { title: '央行援手', text: '央行向你伸出援手，送来一张免罪符，留着关键时刻用。', effect: { jailCard: true }, tone: 'good' },
+    { title: '新干线直达', text: '你搭上新干线前往最近的铁路站；若是他人产业，需支付双倍过路费。', effect: { nearestRailroad: true, doubleRent: true }, tone: 'neutral' },
+    { title: '电力不足', text: '你被派去最近的公用事业处理供电问题，落地后按骰点结算租金。', effect: { nearestUtility: true }, tone: 'neutral' },
+    { title: '大楼检修', text: '名下每级建筑需缴纳 ¥150 检修费。', effect: { payPerHouse: 150 }, tone: 'bad' }
   ];
 
   const TOKYO_NEWS_CARDS = [
@@ -372,7 +420,17 @@ window.RICH_DATA = (function () {
     { title: '固定资产税改革', text: '有房一族按每处地产缴纳 ¥120 税费。', effect: { perProperty: -120 }, tone: 'bad' },
     { title: '申奥成功', text: '2013 年东京申奥成功，政府向免费停车奖池注入 ¥1500。', effect: { pool: 1500 }, tone: 'neutral' },
     { title: '神秘买家', text: '一位匿名海外买家随机收购了一处资产，随机玩家获得 ¥3000。', effect: { random: 3000 }, tone: 'good' },
-    { title: '地方创生', text: '地方创生补贴，资产最少的玩家获得 ¥1800。', effect: { poorest: 1800 }, tone: 'neutral' }
+    { title: '地方创生', text: '地方创生补贴，资产最少的玩家获得 ¥1800。', effect: { poorest: 1800 }, tone: 'neutral' },
+    { title: '地价公示', text: '地价公示，有地一族每处地产缴纳 ¥100。', effect: { perProperty: -100 }, tone: 'bad' },
+    { title: '泡沫余温', text: '资产价格短暂回升，每位玩家获得 ¥600。', effect: { allMoney: 600 }, tone: 'good' },
+    { title: '失去的十年', text: '经济长期停滞，每位玩家损失 ¥400。', effect: { allMoney: -400 }, tone: 'bad' },
+    { title: '公共事业投资', text: '政府向免费停车奖池注入 ¥2000。', effect: { pool: 2000 }, tone: 'neutral' },
+    { title: '观光立国', text: '访日游客回升，抽卡者向每位对手收取 ¥300。', effect: { collectEach: 300 }, tone: 'good' },
+    { title: '地方振兴债', text: '资产最少的玩家获得 ¥2000 振兴补贴。', effect: { poorest: 2000 }, tone: 'neutral' },
+    { title: '匿名财团', text: '匿名财团随机资助一位玩家 ¥2500。', effect: { random: 2500 }, tone: 'good' },
+    { title: '建筑维护', text: '名下每级建筑需缴纳 ¥100 维护费。', effect: { payPerHouse: 100 }, tone: 'bad' },
+    { title: '消费税上调', text: '消费税上调，每位玩家向奖池支付 ¥300。', effect: { allMoney: -300 }, tone: 'bad' },
+    { title: '城市更新', text: '再开发工程启动，每位玩家获得 ¥500。', effect: { allMoney: 500 }, tone: 'good' }
   ];
 
   const MAPS = {

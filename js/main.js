@@ -23,6 +23,7 @@
 
   const setupState = {
     mapId: 'rich',
+    difficulty: 'normal',
     count: 4,
     rows: [
       { charId: 'jin', name: '金先生', isAI: false },
@@ -264,6 +265,13 @@
       });
     }
 
+    const diffSeg = document.getElementById('difficultySegmented');
+    if (diffSeg) {
+      Array.from(diffSeg.children).forEach((btn) => {
+        btn.classList.toggle('on', btn.dataset.diff === setupState.difficulty);
+      });
+    }
+
     const m = D.getMap(setupState.mapId);
     const startBtn = document.getElementById('btnStart');
     if (m && startBtn) startBtn.textContent = `进入${m.name}`;
@@ -327,6 +335,16 @@
         }
       });
     }
+
+    const diffSeg = document.getElementById('difficultySegmented');
+    if (diffSeg) {
+      diffSeg.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-diff]');
+        if (!btn) return;
+        setupState.difficulty = btn.dataset.diff;
+        renderSetup();
+      });
+    }
   }
 
   function saveSetup() {
@@ -344,6 +362,9 @@
           saved.count >= 2 && saved.count <= 4) {
         setupState.count = saved.count;
         if (saved.mapId && D.getMap(saved.mapId)) setupState.mapId = saved.mapId;
+        if (saved.difficulty && ['easy', 'normal', 'hard'].indexOf(saved.difficulty) !== -1) {
+          setupState.difficulty = saved.difficulty;
+        }
         setupState.rows = saved.rows.map((r, i) => ({
           charId: D.CHARACTERS[r.charId] ? r.charId : D.CHARACTER_ORDER[i],
           name: String(r.name || ''),
@@ -368,8 +389,9 @@
     finishing = false;
     busy = false;
     D.setActiveMap(setupState.mapId);
-    game = E.createGame({ players }, setupState.mapId);
-    E.addLog(game, '对局开始。每人携带 ¥15,000 入场，愿你的骰子永远顺遂。', 'gold');
+    game = E.createGame({ players, difficulty: setupState.difficulty }, setupState.mapId);
+    const diffLabel = { easy: '休闲', normal: '标准', hard: '硬核' }[setupState.difficulty] || '标准';
+    E.addLog(game, `对局开始（AI ${diffLabel}）。每人携带 ¥15,000 入场，愿你的骰子永远顺遂。`, 'gold');
     saveSetup();
     showScreen('game');
     UI.renderBoard(game);
@@ -421,6 +443,12 @@
     UI.updateTurn(game, { disabled: true, label: '对手思考中…', hint: '' });
     await sleep(420);
     if (s !== session || !game || game.over) return;
+    const redeem = E.aiRedeemChoice(game, p);
+    if (redeem && E.redeemProperty(game, p.id, redeem.id)) {
+      UI.toast(`${p.name} 赎回了 ${redeem.name}`, '');
+      UI.sync(game);
+      await sleep(260);
+    }
     await takeTurn(p, s);
   }
 
@@ -572,8 +600,30 @@
     }
 
     if (tile.type === 'tax') {
-      E.addLog(game, `<b>${p.name}</b> 落在地税格，需缴纳 ¥${tile.amount}`, 'bad');
-      await settlePayment(p, tile.amount, null, 'tax');
+      let amount = tile.amount;
+      if (tile.mode === 'income') {
+        const percent = Math.max(10, Math.round(E.totalValue(game, p) * 0.1 / 10) * 10);
+        if (p.isAI) {
+          amount = Math.min(tile.amount, percent);
+          E.addLog(game, `<b>${p.name}</b> 选择${percent < tile.amount ? '按资产 10%' : '固定税额'}，缴纳 ¥${amount}`, 'bad');
+        } else {
+          const choice = await UI.modal({
+            kicker: 'INCOME TAX',
+            title: '所得税',
+            desc: `税务局给你两个选择：固定税额，或按总资产的 10% 缴纳。当前资产估值 ${UI.money(E.totalValue(game, p))}。`,
+            dismissible: false,
+            actions: [
+              { label: `固定 ${UI.money(tile.amount)}`, value: 'flat' },
+              { label: `按资产 10% · ${UI.money(percent)}`, value: 'percent', kind: percent < tile.amount ? 'primary' : 'ghost' }
+            ]
+          });
+          amount = choice === 'percent' ? percent : tile.amount;
+          E.addLog(game, `<b>${p.name}</b> 选择缴纳所得税 ¥${amount}`, 'bad');
+        }
+      } else {
+        E.addLog(game, `<b>${p.name}</b> 缴纳 ${tile.name} ¥${amount}`, 'bad');
+      }
+      await settlePayment(p, amount, null, '税款');
       UI.sync(game);
       if (maybeEnd()) await finishGame();
       return;
@@ -589,21 +639,123 @@
       return;
     }
 
-    if (tile.type === 'property') {
+    if (tile.type === 'property' || tile.type === 'railroad' || tile.type === 'utility') {
       await resolveProperty(p, tile, s);
     }
   }
 
-  async function settlePayment(payer, amount, creditorId) {
+  function fundsHTML(p, shortfall) {
+    const owned = E.ownedProperties(game, p.id);
+    if (!owned.length) {
+      return `<div class="funds-empty">你已没有可变卖的资产。现金 ${UI.money(p.cash)}，还差 ${UI.money(shortfall)}。</div>`;
+    }
+    const labels = ['空地', '小屋', '洋楼', '大厦', '旅馆'];
+    const groups = {};
+    owned.forEach((t) => {
+      groupedPush(groups, t.type === 'property' ? t.district : '__transit', t);
+    });
+    return Object.keys(groups).map((district) => {
+      const dist = D.DISTRICTS[district] || { name: '交通与公用', color: '#4a5568' };
+      const items = groups[district].map((t) => {
+        const level = game.houses[t.id] || 0;
+        const mortgaged = E.isMortgaged(game, t.id);
+        const actions = [];
+        if (level > 0 && E.canSellHouse(game, p.id, t.id)) {
+          actions.push(`<button class="mini-btn" data-sellhouse="${t.id}" type="button">拆房 +${UI.money(E.houseSellValue(t))}</button>`);
+        }
+        if (E.canMortgage(game, p.id, t.id)) {
+          actions.push(`<button class="mini-btn" data-mortgage="${t.id}" type="button">抵押 +${UI.money(E.mortgageValue(t))}</button>`);
+        }
+        if (level === 0 && !mortgaged) {
+          actions.push(`<button class="mini-btn" data-sellprop="${t.id}" type="button">变卖 +${UI.money(E.propertySellValue(t))}</button>`);
+        }
+        const status = mortgaged ? '已抵押' : (t.type === 'property' ? (labels[level] || '空地') : (t.type === 'railroad' ? '铁路站' : '公用事业'));
+        return `<div class="asset-item">
+          <div>
+            <div class="asset-item__name"><span class="asset-dot" style="--c:${dist.color};background:${dist.color}"></span>${t.name}</div>
+            <div class="asset-item__sub">${status} · 租金 ${t.type === 'utility' ? `骰点 ×${E.countOwnedType(game, p.id, 'utility') >= 2 ? 1000 : 400}` : UI.money(E.rentFor(game, t))}</div>
+          </div>
+          <div class="asset-item__actions">${actions.join('') || '<span class="asset-chip">不可周转</span>'}</div>
+        </div>`;
+      }).join('');
+      return `<div class="asset-group">
+        <div class="asset-group__title"><span>${dist.name}</span><span>${groups[district].length} 处</span></div>
+        ${items}
+      </div>`;
+    }).join('');
+  }
+
+  function groupedPush(groups, key, value) {
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(value);
+  }
+
+  async function raiseFundsDialog(p, amount, creditorId, label) {
+    while (game && p.cash < amount) {
+      const shortfall = amount - p.cash;
+      const pr = UI.modal({
+        kicker: 'SHORT OF FUNDS',
+        title: '资金不足',
+        desc: `${label || '欠款'}共 ${UI.money(amount)}，现金还差 ${UI.money(shortfall)}。抵押地产、拆房或变卖来周转；无力偿还只能宣告破产。`,
+        body: fundsHTML(p, shortfall),
+        dismissible: false,
+        actions: [{ label: '宣告破产', value: 'bankrupt', kind: 'danger' }]
+      });
+
+      const root = document.getElementById('modalRoot');
+      let acted = false;
+      const bind = (attr, fn) => {
+        root.querySelectorAll(`[data-${attr}]`).forEach((btn) => {
+          btn.onclick = () => {
+            if (fn(Number(btn.dataset[attr]))) {
+              acted = true;
+              autosave();
+              UI.sync(game);
+              UI.closeModal();
+            } else {
+              UI.toast('当前无法执行该操作', 'bad');
+            }
+          };
+        });
+      };
+      bind('sellhouse', (id) => E.sellHouse(game, p.id, id));
+      bind('mortgage', (id) => E.mortgageProperty(game, p.id, id));
+      bind('sellprop', (id) => E.sellProperty(game, p.id, id));
+
+      const choice = await pr;
+      if (!game) return false;
+      if (choice === 'bankrupt') return false;
+      if (!acted) return false;
+    }
+    return !!game && p.cash >= amount;
+  }
+
+  async function settlePayment(payer, amount, creditorId, label) {
+    if (!game || amount <= 0) return { paid: 0, sold: [], bankrupt: false, shortfall: 0 };
+
+    if (payer.cash < amount) {
+      if (payer.isAI) {
+        E.autoRaise(game, payer, amount);
+        UI.sync(game);
+      } else {
+        const ok = await raiseFundsDialog(payer, amount, creditorId, label);
+        if (!game) return { paid: 0, sold: [], bankrupt: false, shortfall: 0 };
+        if (!ok) {
+          const res = E.settleDebt(game, payer, amount, creditorId);
+          UI.sync(game);
+          UI.toast(`${payer.name} 宣告破产，退出对局`, 'bad');
+          UI.play('lose');
+          return res;
+        }
+      }
+    }
+
     const creditor = creditorId != null ? game.players[creditorId] : null;
-    const res = E.requirePayment(game, payer, amount, creditorId);
+    const res = E.settleDebt(game, payer, amount, creditorId);
     UI.sync(game);
     if (res.paid > 0) {
       UI.floatCash(payer.id, -res.paid);
-      if (creditor && creditor.id !== payer.id) UI.floatCash(creditor.id, res.paid);
-    }
-    if (res.sold.length) {
-      UI.toast(`${payer.name} 现金不足，变卖了 ${res.sold.length} 项资产`, 'bad');
+      if (creditor && creditor.id !== payer.id && !creditor.bankrupt) UI.floatCash(creditor.id, res.paid);
     }
     if (res.bankrupt) {
       UI.toast(`${payer.name} 破产，退出对局`, 'bad');
@@ -612,6 +764,52 @@
       UI.play('rent');
     }
     return res;
+  }
+
+  async function runAuction(tile, s) {
+    if (!game || game.over) return;
+    const minBid = Math.max(10, Math.round((CFG.auctionMin || 50) / 10) * 10);
+    const alive = game.players.filter((p) => !p.bankrupt);
+    const bids = [];
+
+    for (const p of alive) {
+      if (s !== session || !game) return;
+      if (p.cash < minBid) continue;
+      if (p.isAI) {
+        const value = E.aiAuctionValue(game, p, tile);
+        if (value >= minBid) bids.push({ p, value });
+      } else {
+        const value = await UI.promptBid({
+          kicker: 'AUCTION',
+          title: `拍卖 · ${tile.name}`,
+          desc: '无人竞买的地产进入拍卖。出价最高者按自己的暗标价从银行买下它。',
+          min: minBid,
+          max: p.cash,
+          cash: p.cash,
+          suggest: Math.min(p.cash, Math.max(minBid, Math.round(tile.price * 0.6 / 10) * 10))
+        });
+        if (value != null && value >= minBid) bids.push({ p, value });
+      }
+    }
+
+    if (!game) return;
+    if (!bids.length) {
+      E.addLog(game, `${tile.name} 无人出价，流拍`, '');
+      UI.toast(`${tile.name} 流拍`, '');
+      UI.sync(game);
+      return;
+    }
+
+    bids.sort((a, b) => b.value - a.value || a.p.id - b.p.id);
+    const top = bids[0];
+    if (E.awardProperty(game, top.p.id, tile.id, top.value)) {
+      UI.toast(`${top.p.name} 以 ${UI.money(top.value)} 拍下 ${tile.name}`, 'gold');
+      UI.play('buy');
+    } else {
+      E.addLog(game, `${tile.name} 拍卖未能成交`, 'bad');
+    }
+    UI.sync(game);
+    autosave();
   }
 
   async function resolveProperty(p, tile, s) {
@@ -626,7 +824,8 @@
           UI.toast(`${p.name} 买下了 ${tile.name}`, 'gold');
           UI.play('buy');
         } else {
-          E.addLog(game, `<b>${p.name}</b> 放弃了 ${tile.name}`, '');
+          E.addLog(game, `<b>${p.name}</b> 放弃了 ${tile.name}，进入拍卖`, '');
+          await runAuction(tile, s);
         }
         UI.sync(game);
         return;
@@ -651,7 +850,8 @@
           UI.play('buy');
         }
       } else if (choice === 'skip') {
-        E.addLog(game, `<b>${p.name}</b> 放弃了 ${tile.name}`, '');
+        E.addLog(game, `<b>${p.name}</b> 放弃了 ${tile.name}，进入拍卖`, '');
+        await runAuction(tile, s);
       }
       UI.sync(game);
       autosave();
@@ -660,6 +860,12 @@
 
     /* --- 自有 --- */
     if (ownerId === p.id) {
+      if (tile.type !== 'property') {
+        E.addLog(game, `<b>${p.name}</b> 巡视自己的 ${tile.name}`, '');
+        UI.toast(`${tile.name} 是你名下的产业`, 'gold');
+        UI.sync(game);
+        return;
+      }
       if (!E.ownsFullSet(game, p.id, tile.district)) {
         E.addLog(game, `<b>${p.name}</b> 回到自己的 ${tile.name}`, '');
         UI.toast('集齐同色地区全部地产后，才能在这里建造', '');
@@ -668,8 +874,8 @@
       }
       const level = game.houses[tile.id] || 0;
       if (level >= CFG.maxHouses) {
-        UI.toast(`${tile.name} 已是顶级大厦`, 'gold');
-        E.addLog(game, `<b>${p.name}</b> 巡视自己的顶级大厦 ${tile.name}`, '');
+        UI.toast(`${tile.name} 已是顶级旅馆`, 'gold');
+        E.addLog(game, `<b>${p.name}</b> 巡视自己的顶级旅馆 ${tile.name}`, '');
         UI.sync(game);
         return;
       }
@@ -686,8 +892,16 @@
         return;
       }
 
-      const afford = p.cash >= cost;
-      const labels = ['', '小屋', '洋楼', '大厦'];
+      const labels = ['', '小屋', '洋楼', '大厦', '旅馆'];
+      const canBuild = E.canBuild(game, p.id, tile.id);
+      const group = E.districtTiles(tile.district);
+      const groupMortgaged = group.some((t) => E.isMortgaged(game, t.id));
+      const lowest = Math.min.apply(null, group.map((t) => game.houses[t.id] || 0));
+      const reason = canBuild
+        ? `建造${labels[level + 1]} ${UI.money(cost)}`
+        : groupMortgaged ? '同色组抵押中，无法建造'
+          : level !== lowest ? '需先补齐同级建筑'
+            : `现金不足（差 ${UI.money(cost - p.cash)}）`;
       const choice = await UI.modal({
         kicker: 'BUILDING PERMIT',
         title: `${tile.name} · 建造`,
@@ -695,7 +909,7 @@
         body: UI.deedHTML(game, tile),
         dismissible: false,
         actions: [
-          { label: afford ? `建造${labels[level + 1]} ${UI.money(cost)}` : `现金不足（差 ${UI.money(cost - p.cash)}）`, value: 'build', disabled: !afford },
+          { label: reason, value: 'build', disabled: !canBuild },
           { label: '暂不建造', value: 'skip', kind: 'ghost' }
         ]
       });
@@ -711,11 +925,20 @@
 
     /* --- 他人地产，付租 --- */
     const owner = game.players[ownerId];
-    const rent = E.rentFor(game, tile);
+    const diceSum = (game.lastDice && game.lastDice[0] + game.lastDice[1]) || 7;
+    const boost = game.rentBoost || 1;
+    game.rentBoost = 1;
+    const rent = Math.round(E.rentFor(game, tile, diceSum) * boost / 10) * 10;
+    if (rent <= 0 && E.isMortgaged(game, tile.id)) {
+      E.addLog(game, `<b>${p.name}</b> 踩中 ${owner.name} 已抵押的 ${tile.name}，无需付租`, '');
+      UI.toast(`${tile.name} 处于抵押状态，免租`, '');
+      UI.sync(game);
+      return;
+    }
     if (p.isAI) {
       await sleep(520);
       E.addLog(game, `<b>${p.name}</b> 踩中 ${owner.name} 的 ${tile.name}，支付租金 ¥${rent}`, 'bad');
-      await settlePayment(p, rent, ownerId);
+      await settlePayment(p, rent, ownerId, '租金');
       UI.sync(game);
       if (maybeEnd()) await finishGame();
       return;
@@ -724,14 +947,14 @@
     const choice = await UI.modal({
       kicker: 'RENT DUE',
       title: `踩中 ${tile.name}`,
-      desc: `这里是 <b>${UI.esc(owner.name)}</b> 的地盘，需要支付租金。现金不足时会自动变卖资产。`,
+      desc: `这里是 <b>${UI.esc(owner.name)}</b> 的地盘，需要支付租金。现金不足时可以抵押或变卖资产。`,
       body: UI.deedHTML(game, tile),
       dismissible: false,
       actions: [{ label: `支付租金 ${UI.money(rent)}`, value: 'pay' }]
     });
     if (choice === 'pay') {
       E.addLog(game, `<b>${p.name}</b> 向 ${owner.name} 支付租金 ¥${rent}`, 'bad');
-      await settlePayment(p, rent, ownerId);
+      await settlePayment(p, rent, ownerId, '租金');
       UI.sync(game);
       if (maybeEnd()) await finishGame();
     }
@@ -797,7 +1020,7 @@
         UI.floatCash(p.id, effect.money);
         UI.play('cash');
       } else {
-        await settlePayment(p, -effect.money, null);
+        await settlePayment(p, -effect.money, null, '罚金');
       }
       UI.sync(game);
       if (maybeEnd()) { await finishGame(); return; }
@@ -846,7 +1069,7 @@
     if (effect.collectEach) {
       const others = game.players.filter((o) => o.id !== p.id && !o.bankrupt);
       for (const o of others) {
-        await settlePayment(o, effect.collectEach, p.id);
+        await settlePayment(o, effect.collectEach, p.id, '份子钱');
         await sleep(180);
       }
       E.addLog(game, `<b>${p.name}</b> 从每位对手处收取 ¥${effect.collectEach}`, 'gold');
@@ -862,7 +1085,7 @@
           o.cash += amount;
           UI.floatCash(o.id, amount);
         } else {
-          await settlePayment(o, -amount, null);
+          await settlePayment(o, -amount, null, '市场波动');
           await sleep(160);
         }
       }
@@ -876,7 +1099,7 @@
       for (const o of game.players.filter((x) => !x.bankrupt)) {
         const count = E.ownedProperties(game, o.id).length;
         if (count > 0) {
-          await settlePayment(o, count * -effect.perProperty, null);
+          await settlePayment(o, count * -effect.perProperty, null, '房产税');
           await sleep(160);
         }
       }
@@ -921,6 +1144,62 @@
       return;
     }
 
+    if (effect.moveToTile != null) {
+      const target = Number(effect.moveToTile);
+      const n = D.BOARD.length;
+      const steps = (target - p.pos + n) % n;
+      if (steps > 0) {
+        const res = E.movePlayer(game, p, steps, { salary: true });
+        await UI.animateMove(p, res.path);
+        if (res.passedStart) {
+          UI.floatCash(p.id, CFG.passStart);
+          UI.toast('经过起点，领取薪水', 'good');
+        }
+      }
+      UI.sync(game);
+      if (depth < 2) await resolveTile(p, depth + 1, s);
+      else UI.sync(game);
+      return;
+    }
+
+    if (effect.nearestRailroad || effect.nearestUtility) {
+      const type = effect.nearestRailroad ? 'railroad' : 'utility';
+      const n = D.BOARD.length;
+      let steps = 0;
+      for (let i = 1; i <= n; i++) {
+        const idx = (p.pos + i) % n;
+        if (D.BOARD[idx].type === type) { steps = i; break; }
+      }
+      if (steps > 0) {
+        const res = E.movePlayer(game, p, steps, { salary: true });
+        await UI.animateMove(p, res.path);
+        if (res.passedStart) {
+          UI.floatCash(p.id, CFG.passStart);
+          UI.toast('经过起点，领取薪水', 'good');
+        }
+      }
+      game.rentBoost = effect.doubleRent ? 2 : 1;
+      UI.sync(game);
+      if (depth < 2) await resolveTile(p, depth + 1, s);
+      game.rentBoost = 1;
+      return;
+    }
+
+    if (effect.payPerHouse) {
+      const rate = effect.payPerHouse;
+      for (const o of game.players.filter((x) => !x.bankrupt)) {
+        const levels = E.ownedProperties(game, o.id).reduce((sum, t) => sum + (game.houses[t.id] || 0), 0);
+        if (levels > 0) {
+          await settlePayment(o, levels * rate, null, '建筑维修费');
+          await sleep(160);
+        }
+      }
+      E.addLog(game, `全城建筑维修，每级缴纳 ¥${rate}`, 'bad');
+      UI.sync(game);
+      if (maybeEnd()) { await finishGame(); return; }
+      return;
+    }
+
     UI.sync(game);
   }
 
@@ -932,6 +1211,7 @@
       const choice = E.aiJailChoice(game, p);
       if (choice === 'card') {
         p.jailCards -= 1;
+        E.returnJailCard(game);
         p.inJail = false;
         p.jailTurns = 0;
         E.addLog(game, `<b>${p.name}</b> 使用免罪符离开监狱`, 'good');
@@ -941,7 +1221,7 @@
         return true;
       }
       if (choice === 'pay') {
-        const res = await settlePayment(p, CFG.jailFine, null);
+        const res = await settlePayment(p, CFG.jailFine, null, '保释金');
         if (res.bankrupt) { UI.sync(game); await finishGame(); return false; }
         p.inJail = false;
         p.jailTurns = 0;
@@ -975,7 +1255,7 @@
     });
 
     if (choice === 'pay') {
-      const res = await settlePayment(p, CFG.jailFine, null);
+      const res = await settlePayment(p, CFG.jailFine, null, '保释金');
       if (res.bankrupt) { UI.sync(game); await finishGame(); return false; }
       p.inJail = false;
       p.jailTurns = 0;
@@ -1035,7 +1315,7 @@
     if (p.jailTurns >= 3) {
       E.addLog(game, `<b>${p.name}</b> 三次未掷出双数，强制缴纳保释金`, 'bad');
       UI.toast('三次未掷出双数，强制缴纳保释金', 'bad');
-      const res = await settlePayment(p, CFG.jailFine, null);
+      const res = await settlePayment(p, CFG.jailFine, null, '保释金');
       if (res.bankrupt) { UI.sync(game); await finishGame(); return false; }
       p.inJail = false;
       p.jailTurns = 0;
@@ -1129,28 +1409,60 @@
       return;
     }
 
+    const labels = ['空地', '小屋', '洋楼', '大厦', '旅馆'];
     const grouped = {};
     owned.forEach((t) => {
-      grouped[t.district] = grouped[t.district] || [];
-      grouped[t.district].push(t);
+      const key = t.type === 'property' ? t.district : '__transit';
+      grouped[key] = grouped[key] || [];
+      grouped[key].push(t);
     });
 
+    const rentText = (t) => {
+      if (t.type === 'utility') return `骰点 ×${E.countOwnedType(game, p.id, 'utility') >= 2 ? 1000 : 400}`;
+      return UI.money(E.rentFor(game, t));
+    };
+
     const body = Object.keys(grouped).map((district) => {
-      const dist = D.DISTRICTS[district];
+      const dist = D.DISTRICTS[district] || { name: '交通与公用', color: '#4a5568' };
       const full = E.ownsFullSet(game, p.id, district);
+      const levels = grouped[district].map((t) => game.houses[t.id] || 0);
+      const lowest = Math.min.apply(null, levels);
+      const groupMortgaged = grouped[district].some((t) => E.isMortgaged(game, t.id));
       const tiles = grouped[district].map((t) => {
+        const isProp = t.type === 'property';
         const level = game.houses[t.id] || 0;
         const cost = E.buildCost(t);
-        const can = E.canBuild(game, p.id, t.id);
-        const labels = ['空地', '小屋', '洋楼', '大厦'];
+        const mortgaged = E.isMortgaged(game, t.id);
+        const actions = [];
+
+        if (isProp && level < CFG.maxHouses) {
+          const can = E.canBuild(game, p.id, t.id);
+          const label = !full ? '需集齐色组'
+            : mortgaged ? '抵押中'
+            : groupMortgaged ? '同色组抵押中'
+            : level !== lowest ? '需均衡建造'
+            : can ? `升级 ${UI.money(cost)}` : '现金不足';
+          actions.push(`<button class="mini-btn" data-build="${t.id}" ${can ? '' : 'disabled'} type="button">${label}</button>`);
+        }
+        if (isProp && level > 0) {
+          const canSell = E.canSellHouse(game, p.id, t.id);
+          actions.push(`<button class="mini-btn" data-sellhouse="${t.id}" ${canSell ? '' : 'disabled'} type="button">拆房 +${UI.money(E.houseSellValue(t))}</button>`);
+        }
+        if (mortgaged) {
+          const canRedeem = E.canRedeem(game, p.id, t.id);
+          actions.push(`<button class="mini-btn" data-redeem="${t.id}" ${canRedeem ? '' : 'disabled'} type="button">赎回 -${UI.money(E.redeemCost(t))}</button>`);
+        } else if (level === 0) {
+          const canMortgage = E.canMortgage(game, p.id, t.id);
+          actions.push(`<button class="mini-btn" data-mortgage="${t.id}" ${canMortgage ? '' : 'disabled'} type="button">抵押 +${UI.money(E.mortgageValue(t))}</button>`);
+        }
+
+        const status = mortgaged ? '已抵押' : (isProp ? labels[level] : (t.type === 'railroad' ? '铁路站' : '公用事业'));
         return `<div class="asset-item">
           <div>
             <div class="asset-item__name"><span class="asset-dot" style="--c:${dist.color};background:${dist.color}"></span>${t.name}</div>
-            <div class="asset-item__sub">${labels[level]} · 租金 ${UI.money(E.rentFor(game, t))} · 持有 ${p.name}</div>
+            <div class="asset-item__sub">${status} · 租金 ${rentText(t)} · 持有 ${p.name}</div>
           </div>
-          ${level < CFG.maxHouses
-            ? `<button class="mini-btn" data-build="${t.id}" ${can ? '' : 'disabled'} type="button">${full ? `升级 ${UI.money(cost)}` : '需集齐色组'}</button>`
-            : '<span class="asset-chip">满级</span>'}
+          <div class="asset-item__actions">${actions.join('') || '<span class="asset-chip">不可操作</span>'}</div>
         </div>`;
       }).join('');
       return `<div class="asset-group">
@@ -1163,13 +1475,15 @@
     UI.modal({
       kicker: 'PORTFOLIO',
       title: '我的地产',
-      desc: `现金 ${UI.money(p.cash)} · 集齐同色地区后可以建造，租金将成倍上涨。`,
+      desc: `现金 ${UI.money(p.cash)} · 集齐同色后需均衡建造；抵押可快速周转，赎回需多付 10%。`,
       body: body,
       actions: [{ label: '关闭', value: 'close', kind: 'ghost' }],
       dismissible: true
     });
 
     const root = document.getElementById('modalRoot');
+    const refresh = () => { UI.sync(game); autosave(); openAssets(); };
+
     root.querySelectorAll('[data-build]').forEach((btn) => {
       btn.onclick = () => {
         const tileId = Number(btn.dataset.build);
@@ -1178,13 +1492,190 @@
           UI.floatCash(p.id, -E.buildCost(tile));
           UI.toast(`${tile.name} 建造完成`, 'gold');
           UI.play('build');
-          UI.sync(game);
-          autosave();
-          openAssets();
+          refresh();
         } else {
           UI.toast('现金不足或条件不满足', 'bad');
         }
       };
+    });
+
+    root.querySelectorAll('[data-sellhouse]').forEach((btn) => {
+      btn.onclick = () => {
+        const tileId = Number(btn.dataset.sellhouse);
+        if (E.sellHouse(game, p.id, tileId)) {
+          const tile = E.tileById(tileId);
+          UI.floatCash(p.id, E.houseSellValue(tile));
+          UI.toast(`${tile.name} 已拆除一层建筑`, '');
+          UI.play('cash');
+          refresh();
+        } else {
+          UI.toast('需要先拆除更高的建筑', 'bad');
+        }
+      };
+    });
+
+    root.querySelectorAll('[data-mortgage]').forEach((btn) => {
+      btn.onclick = () => {
+        const tileId = Number(btn.dataset.mortgage);
+        if (E.mortgageProperty(game, p.id, tileId)) {
+          const tile = E.tileById(tileId);
+          UI.floatCash(p.id, E.mortgageValue(tile));
+          UI.toast(`${tile.name} 已抵押`, 'gold');
+          UI.play('cash');
+          refresh();
+        } else {
+          UI.toast('有建筑或同色组未清理时不能抵押', 'bad');
+        }
+      };
+    });
+
+    root.querySelectorAll('[data-redeem]').forEach((btn) => {
+      btn.onclick = () => {
+        const tileId = Number(btn.dataset.redeem);
+        if (E.redeemProperty(game, p.id, tileId)) {
+          const tile = E.tileById(tileId);
+          UI.floatCash(p.id, -E.redeemCost(tile));
+          UI.toast(`${tile.name} 已赎回`, 'gold');
+          UI.play('cash');
+          refresh();
+        } else {
+          UI.toast('现金不足以赎回', 'bad');
+        }
+      };
+    });
+  }
+
+  /* ---------------- 玩家交易 ---------------- */
+  function tradeTileLabel(t) {
+    if (t.type === 'property') return `${D.DISTRICTS[t.district].name} · ¥${t.price}`;
+    return `${t.type === 'railroad' ? '铁路' : '公用事业'} · ¥${t.price}`;
+  }
+
+  function tradePickHTML(t, key, disabled) {
+    return `<label class="trade-pick${disabled ? ' is-disabled' : ''}">
+      <input type="checkbox" data-${key}="${t.id}" ${disabled ? 'disabled' : ''}>
+      <span class="trade-pick__name">${t.name}</span>
+      <span class="trade-pick__meta">${tradeTileLabel(t)}</span>
+    </label>`;
+  }
+
+  function openTrade(targetId) {
+    if (!game) { UI.toast('请先开始一局游戏', ''); return; }
+    if (busy) { UI.toast('请等当前行动结束', ''); return; }
+    const me = E.currentPlayer(game);
+    if (!me) return;
+    if (me.isAI) { UI.toast('现在不是你的回合', ''); return; }
+    if (game.over) { UI.toast('对局已经结束', ''); return; }
+    const others = game.players.filter((p) => p.id !== me.id && !p.bankrupt);
+    if (!others.length) { UI.toast('没有可交易的对手', ''); return; }
+
+    const you = others.find((p) => p.id === targetId) || others[0];
+    const myTiles = E.ownedProperties(game, me.id);
+    const theirTiles = E.ownedProperties(game, you.id);
+    const oppBtns = others.map((o) => `<button class="trade-opp${o.id === you.id ? ' on' : ''}" data-opp="${o.id}" type="button">${UI.esc(o.name)}</button>`).join('');
+    const mine = myTiles.length
+      ? myTiles.map((t) => tradePickHTML(t, 'givetile', !E.tradeTileValid(game, me.id, t.id))).join('')
+      : '<p class="trade-empty">暂无可交易资产</p>';
+    const theirs = theirTiles.length
+      ? theirTiles.map((t) => tradePickHTML(t, 'wanttile', !E.tradeTileValid(game, you.id, t.id))).join('')
+      : '<p class="trade-empty">对方暂无可交易资产</p>';
+
+    UI.closeModal();
+    const s = session;
+    const promise = UI.modal({
+      kicker: 'TRADE',
+      title: '发起交易',
+      desc: `与 <b>${UI.esc(you.name)}</b> 交换地产或现金。带建筑的产业需先拆除后才能交易；AI 会按资产价值决定是否接受。`,
+      body: `<div class="trade">
+        <div class="trade-opps">${oppBtns}</div>
+        <div class="trade-cols">
+          <section class="trade-col">
+            <h4>你付出</h4>
+            ${mine}
+            <label class="trade-cash">现金 <input type="number" id="tradeGiveCash" min="0" step="100" value="0" ${me.cash <= 0 ? 'disabled' : ''}></label>
+            <div class="trade-cash__hint">可用现金 ${UI.money(me.cash)}</div>
+          </section>
+          <section class="trade-col">
+            <h4>你得到</h4>
+            ${theirs}
+            <label class="trade-cash">现金 <input type="number" id="tradeWantCash" min="0" step="100" value="0" ${you.cash <= 0 ? 'disabled' : ''}></label>
+            <div class="trade-cash__hint">对方现金 ${UI.money(you.cash)}</div>
+          </section>
+        </div>
+        <p class="trade-hint">勾选地块、填写现金后提交；对方拒绝则交易取消。</p>
+      </div>`,
+      actions: [
+        {
+          label: '提出交易',
+          value: 'submit',
+          read: (root) => {
+            const giveTiles = Array.from(root.querySelectorAll('[data-givetile]:checked')).map((el) => Number(el.dataset.givetile));
+            const wantTiles = Array.from(root.querySelectorAll('[data-wanttile]:checked')).map((el) => Number(el.dataset.wanttile));
+            const giveCash = Math.max(0, Math.round(Number(root.querySelector('#tradeGiveCash').value) || 0));
+            const wantCash = Math.max(0, Math.round(Number(root.querySelector('#tradeWantCash').value) || 0));
+            if (!giveTiles.length && !wantTiles.length && !giveCash && !wantCash) {
+              UI.toast('至少选择一项筹码', 'bad');
+              return false;
+            }
+            if (giveCash > me.cash) { UI.toast('你付出的现金不足', 'bad'); return false; }
+            if (wantCash > you.cash) { UI.toast('对方现金不足', 'bad'); return false; }
+            return { giveTiles, wantTiles, giveCash, wantCash };
+          }
+        },
+        { label: '取消', value: null, kind: 'ghost' }
+      ],
+      dismissible: true
+    });
+
+    const root = document.getElementById('modalRoot');
+    root.querySelectorAll('[data-opp]').forEach((btn) => {
+      btn.onclick = () => openTrade(Number(btn.dataset.opp));
+    });
+
+    promise.then(async (offer) => {
+      if (!offer || typeof offer !== 'object' || s !== session || !game) return;
+      const engineOffer = {
+        give: { cash: offer.giveCash, tiles: offer.giveTiles },
+        want: { cash: offer.wantCash, tiles: offer.wantTiles }
+      };
+      if (!E.canTrade(game, me.id, you.id, engineOffer)) {
+        UI.toast('交易条件不合法', 'bad');
+        return;
+      }
+      if (you.isAI) {
+        await sleep(520);
+        if (s !== session || !game) return;
+        if (!E.aiEvaluateTrade(game, you.id, engineOffer)) {
+          E.addLog(game, `<b>${you.name}</b> 拒绝了 <b>${me.name}</b> 的交易提议`, '');
+          UI.toast(`${you.name} 拒绝了这笔交易`, 'bad');
+          UI.sync(game);
+          return;
+        }
+      } else {
+        const ok = await UI.modal({
+          kicker: 'TRADE OFFER',
+          title: '确认交易',
+          desc: `<b>${UI.esc(me.name)}</b> 想与你交易。对方将付出 ${offer.giveTiles.length} 处地产及 ${UI.money(offer.giveCash)}，换取你的 ${offer.wantTiles.length} 处地产及 ${UI.money(offer.wantCash)}。`,
+          actions: [
+            { label: '接受', value: 'accept' },
+            { label: '拒绝', value: 'reject', kind: 'ghost' }
+          ],
+          dismissible: false
+        });
+        if (ok !== 'accept') {
+          E.addLog(game, `<b>${you.name}</b> 拒绝了 <b>${me.name}</b> 的交易提议`, '');
+          UI.sync(game);
+          return;
+        }
+      }
+      if (E.executeTrade(game, me.id, you.id, engineOffer)) {
+        UI.toast('交易达成', 'gold');
+        UI.play('cash');
+        UI.sync(game);
+        autosave();
+      } else {
+        UI.toast('交易失败', 'bad');
+      }
     });
   }
 
@@ -1194,7 +1685,7 @@
     const tile = D.BOARD[tileId];
     if (!tile) return;
 
-    if (tile.type === 'property') {
+    if (tile.type === 'property' || tile.type === 'railroad' || tile.type === 'utility') {
       UI.modal({
         kicker: 'TITLE DEED',
         title: tile.name,
@@ -1226,14 +1717,20 @@
       <ul>
         <li>每回合掷两颗骰子，按点数沿棋盘前进；掷出双数可以再掷一次，连续三次双数会被直接送进监狱。</li>
         <li>经过或停在<b>起点</b>领取 ¥3,000 薪水；恰好停在起点额外奖励 ¥1,000。</li>
-        <li>落在无主地产可以按标价买下；落在他人地产需支付租金。</li>
-        <li>集齐同一地区全部地产，租金翻倍，并可建造小屋、洋楼、大厦，租金最高提升至 10 倍。</li>
-        <li>命运卡与新闻事件会带来收入、罚金、位移甚至牢狱之灾。</li>
+        <li>落在无主地产可以按标价买下；<b>放弃购买会立即进入暗标拍卖</b>，出价最高者得地。</li>
+        <li>落在他人地产需支付租金；已抵押的地产不收租。</li>
+        <li>集齐同一地区全部地产后，租金翻倍，并可依次建造小屋、洋楼、大厦、旅馆，租金最高提升至 15 倍。</li>
+        <li><b>铁路与公用事业</b>：铁路按持有数量收租 ¥250 / ¥500 / ¥1,000 / ¥2,000；公用事业按骰子点数计费（一家 ×400，两家 ×1,000）。两者可抵押、可变卖，不能建造。</li>
+        <li><b>均衡建造</b>：同色组内必须按最低等级逐级建造，拆房也必须从最高等级开始。</li>
+        <li><b>玩家交易</b>：可用现金 + 地产与任意对手交换筹码；带建筑的产业需先拆除，AI 会按资产价值决定是否接受。</li>
+        <li><b>抵押</b>：空地可抵押获得地价 50% 现金，赎回需支付 110%；抵押期间不收租，同色组有建筑时不能抵押。</li>
+        <li><b>所得税</b>：可选择固定税额，或按总资产 10% 缴纳（AI 会自动选较低的一项）。</li>
+        <li>命运卡与新闻事件会带来收入、罚金、位移甚至牢狱之灾；免罪符用完后会放回牌堆。</li>
         <li>税费与罚金会进入<b>免费停车</b>奖池，停在那一格即可全部拿走。</li>
-        <li>现金不足时会自动变卖地产与建筑；仍无法支付则宣告破产，资产移交给债主。</li>
+        <li>现金不足时需要自行<b>抵押、拆房或变卖</b>周转；仍无法支付则宣告破产，剩余资产移交给债主。</li>
         <li>每次回合结束自动存档；也可以手动保存到三个存档位，随时继续。</li>
       </ul>
-      <p><b>操作</b>：点击中央「掷骰子」或按空格键掷骰；点击棋盘上的地产查看地契；侧边「我的资产」可建造升级。</p>
+      <p><b>操作</b>：点击中央「掷骰子」或按空格键掷骰；点击棋盘上的地产查看地契；侧边「我的资产」可建造、抵押、赎回与拆房。</p>
     </div>`;
     UI.modal({
       kicker: 'HOW TO PLAY',
@@ -1282,6 +1779,7 @@
     document.getElementById('btnSound').addEventListener('click', toggleSound);
     document.getElementById('btnHome').addEventListener('click', goHome);
     document.getElementById('btnAssets').addEventListener('click', openAssets);
+    document.getElementById('btnTrade').addEventListener('click', () => openTrade());
 
     document.addEventListener('keydown', (e) => {
       if (e.code === 'Space' && game && !game.over) {
